@@ -1,12 +1,18 @@
 /**
  * Seeds the fair demo: one firm, Carol (firm admin), Alice and Bob, and two clients, each with a
- * completed FY2025 engagement and an open FY2026 engagement.
+ * completed FY2025 engagement (publishing last year's audited position) and an open FY2026
+ * engagement. It also writes each client's FY2026 files to demo-files/ for uploading in the demo.
+ * Harbour (clean) has last year's account mapping carried forward; Bayside (messy) does not, and its
+ * journal export uses the client's own headers, so both mapping steps can be shown.
  *
  *   NEXT_PUBLIC_SUPABASE_URL=… SUPABASE_SECRET_KEY=… DEMO_PASSWORD=… npm run seed:demo
  *
- * Safe to re-run: it stops if the demo firm already exists.
+ * Safe to re-run: it stops if the demo firm already exists (the demo files are rewritten).
  */
 import { createClient } from "@supabase/supabase-js";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { buildFixture, type Fixture } from "../src/lib/engine/fixtures";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const secret = process.env.SUPABASE_SECRET_KEY;
@@ -43,7 +49,19 @@ async function check(p: PromiseLike<{ error: unknown }>): Promise<void> {
   if (error) throw error;
 }
 
+function writeDemoFiles(f: Fixture) {
+  const dir = path.join("demo-files", f.client);
+  mkdirSync(dir, { recursive: true });
+  const write = (file: { name: string; data: ArrayBuffer | Uint8Array }) =>
+    writeFileSync(path.join(dir, file.name), file.data instanceof Uint8Array ? file.data : new Uint8Array(file.data));
+  for (const value of Object.values(f.files)) for (const file of Array.isArray(value) ? value : value ? [value] : []) write(file);
+  console.log(`Wrote ${f.client}'s FY2026 files to ${dir}/`);
+}
+
 async function main() {
+  const fixtures = { "Harbour Trading Ltd": await buildFixture("clean"), "Bayside Co": await buildFixture("messy") };
+  Object.values(fixtures).forEach(writeDemoFiles);
+
   const existing = await must(db.from("firms").select("id").eq("name", FIRM));
   if (existing.length) {
     console.log(`"${FIRM}" already exists; nothing to do.`);
@@ -82,9 +100,27 @@ async function main() {
         ]),
       );
       if (year === 2025) {
+        const f = fixtures[c.name as keyof typeof fixtures];
         await check(
-          db.from("engagements").update({ status: "completed", completed_at: new Date().toISOString(), completed_by: c.manager }).eq("id", engagement.id),
+          db
+            .from("engagements")
+            .update({ status: "completed", completed_at: new Date().toISOString(), completed_by: c.manager, closing: f.prior })
+            .eq("id", engagement.id),
         );
+        if (c.name === "Harbour Trading Ltd") {
+          await check(
+            db.from("account_maps").insert(
+              Object.entries(f.accountMap).map(([account, m]) => ({
+                client_id: client.id,
+                account,
+                statement_line: m.lineItem,
+                component: m.component ?? null,
+                source: "manual",
+                confirmed_by: c.manager,
+              })),
+            ),
+          );
+        }
       }
     }
   }

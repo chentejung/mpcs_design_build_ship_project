@@ -5,6 +5,9 @@ import { InviteForm, NewClientForm, OpenEngagementForm } from "./AdminForms";
 import { createClient } from "@/lib/supabase/server";
 import { currentAuditor } from "@/lib/platform/currentAuditor";
 
+/** Per-user data read at request time: navigating here may wait for it. */
+export const instant = false;
+
 export default async function FirmAdmin() {
   const supabase = await createClient();
   const me = supabase ? await currentAuditor(supabase) : null;

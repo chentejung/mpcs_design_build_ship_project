@@ -7,6 +7,9 @@ import { byClient, listEngagements } from "@/lib/platform/engagements";
 
 const roleLabel = { manager: "Engagement manager", preparer: "Preparer", reviewer: "Reviewer" } as const;
 
+/** Per-user data read at request time: navigating here may wait for it. */
+export const instant = false;
+
 export default async function MyEngagements() {
   const supabase = await createClient();
   if (!supabase) redirect("/login");

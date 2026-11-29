@@ -2,6 +2,9 @@ import { Card } from "@/app/components/ui";
 import { loadEngagement } from "./context";
 import { CompleteButton, SettingsForm, TeamPanel } from "./SetupForms";
 
+/** Per-user data read at request time: navigating here may wait for it. */
+export const instant = false;
+
 export default async function Setup({ params }: PageProps<"/engagements/[id]">) {
   const { id } = await params;
   const { supabase, engagement, isManager } = await loadEngagement(id);

@@ -47,6 +47,18 @@ describe("inviting auditors", () => {
     expect(res.status).toBe(409);
   });
 
+  it("refuses to re-invite another firm's pending invitee, who stays in their firm", async () => {
+    const email = `gina-${randomUUID().slice(0, 8)}@example.test`;
+    await inviteAs(carol, { email, fullName: "Gina", employeeId: "E-G1" });
+    const otherAdmin = await auditor(await firm("Other firm"), "Olga", { firmAdmin: true });
+
+    const res = await inviteAs(otherAdmin, { email, fullName: "Gina", employeeId: "E-G2" });
+    const { data } = await carol.client.from("profiles").select("employee_id").eq("employee_id", "E-G1");
+
+    expect(res.status).toBe(409);
+    expect(data).toEqual([{ employee_id: "E-G1" }]);
+  });
+
   it("doesn't let anyone sign up without an invitation", async () => {
     const { error } = await anonClient().auth.signUp({
       email: `walk-in-${randomUUID().slice(0, 8)}@example.test`,

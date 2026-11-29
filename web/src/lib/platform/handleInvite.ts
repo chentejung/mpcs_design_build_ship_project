@@ -32,6 +32,14 @@ export async function handleInvite(request: Request, deps: InviteDeps): Promise<
     return Response.json({ error: "An invitation needs a valid email and an employee ID." }, { status: 400 });
   }
 
+  // Someone already invited by another firm stays there: re-inviting would move them across firms.
+  const { data: existing, error: lookupError } = await deps.admin.rpc("invitee_firm", { p_email: email });
+  if (lookupError) throw lookupError;
+  const prior = (existing as { user_id: string; firm_id: string | null }[] | null)?.[0];
+  if (prior && prior.firm_id && prior.firm_id !== caller.firmId) {
+    return Response.json({ error: "That email already has an account." }, { status: 409 });
+  }
+
   const { data, error } = await deps.admin.auth.admin.inviteUserByEmail(email, {
     data: { full_name: fullName, employee_id: employeeId },
     redirectTo: `${deps.siteUrl}/auth/confirm?next=/update-password`,
@@ -43,7 +51,14 @@ export async function handleInvite(request: Request, deps: InviteDeps): Promise<
     throw error;
   }
 
-  const { error: profileError } = await deps.admin.from("profiles").update({ firm_id: caller.firmId }).eq("id", data.user.id);
+  // Assign the firm only to a profile that has none (or is already this firm's).
+  const { data: joined, error: profileError } = await deps.admin
+    .from("profiles")
+    .update({ firm_id: caller.firmId })
+    .eq("id", data.user.id)
+    .or(`firm_id.is.null,firm_id.eq.${caller.firmId}`)
+    .select("id");
   if (profileError) throw profileError;
+  if (!joined?.length) return Response.json({ error: "That email already has an account." }, { status: 409 });
   return Response.json({ invited: email }, { status: 201 });
 }

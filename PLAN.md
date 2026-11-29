@@ -1,77 +1,157 @@
 # Project Plan — Audit Workbench (Design, Build, Ship, MPCS 51238)
 
-> Working plan for Audit Workbench, the only project in scope. **v1 due Tue Nov 17, 5:30 PM**; fair Dec 1. Proposal page: `proposal/index.html`.
-> Research: `research/idea1-audit.md`, `research/ifrs-isa-sources.md`. Vocabulary: `CONTEXT.md`. Decisions: `docs/adr/`.
+> Working plan for Audit Workbench. **Fair: Tue Dec 1.** Proposal page: `proposal/index.html`.
+> Vocabulary: `CONTEXT.md`. Decisions: `docs/adr/` (current architecture: ADR 0001 + ADR 0003).
+> Rewritten Nov 28 for the web platform (branch `audit-platform-plan`); the Nov 16 roadmap and the Nov 17 skills-first design are kept in the decisions log.
 
 ---
 
-
 ## One-liner
-Auditors at small firms spend days hand-building rollforwards and lead schedules from client journals before they can even start testing; Audit Workbench turns raw journals into reconciled workpapers and a flagged list of what to look into.
+Auditors spend days reconciling a client's year-end numbers, comparing them with last year and checking the client's financial statements by hand; Audit Workbench does the repetitive reconciling and comparing, and shows the auditor only what needs their judgement.
 
 ## Who it's for
-Long-term audience: **all auditors**, as clarified on Nov 6. Small external audit firms and sole practitioners are a possible initial segment, not a permanent constraint. The current Revenue/AR prototype assumes **IFRS + ISA**; interviews should segment respondents by audit type, organization size, jurisdiction and frameworks before choosing the initial market. Earlier broad competitor price estimates are unverified and should not drive positioning.
+All auditors in the long term; small external audit firms first. IFRS + ISA. Continuing audits of a single entity.
 
-## The problem (in my words, as a former auditor)
-Every line item has its own movements, its own supporting schedules and its own column layouts. Inventory = opening + purchases − cost of sales ± adjustments − write-downs; cash, AR, inventory all come from completely different source sheets. Reconciling each one and spotting what doesn't make sense is slow, manual and repetitive.
+## The auditor's journey (agreed Nov 28)
 
-## Ideal version (the ambition)
-An orchestrator with one agent per **cycle** examines a client's **client-prepared statements** (four statements plus notes) the way an auditor does: start from last year's audited figures, load the client's current-year data, check every line-item schedule and the TB, and only if those agree compare the client's Word statements — amounts and wording — against the auditor's **rebuilt statements**, last year's audited wording and the **client template** tailored from the firm's yearly **illustrative set**. Every difference becomes a ranked flag. Vocabulary: `CONTEXT.md`; key decision: `docs/adr/0001-deterministic-numbers-agents-for-judgment.md`.
+1. **Sign in** with email and password. Accounts exist only by invitation. The auditor sees only the engagements whose engagement team they are on.
+2. **My engagements**: the auditor's engagements, grouped by client, with their role and status. They choose this year's engagement.
+3. **Opening balances** are pulled from the client's last **completed engagement** on the platform. If there is none (first year on the platform), the auditor uploads last year's audited trial balance. Until one of these exists, the engagement shows "opening balances pending" and cannot run.
+4. **Preparation**, step by step. Each step unlocks the next, and changing an earlier step marks the later ones for redoing:
+   1. **Files**: one upload slot per required file. Each slot's columns are checked on upload.
+   2. **Column mapping**: file headers → schedule template fields. Rules first, then an AI suggestion, then the auditor confirms.
+   3. **Account mapping**: every TB account → a statement line. The revenue-cycle accounts map to their deep line items. Rules first, then an AI suggestion, then the auditor confirms.
+   4. **Classification**: journal lines the rules can't place get an AI suggestion, which the auditor confirms or defers. Deferred lines stay "Unclassified".
 
-## How it works (full design, agreed Nov 16)
-**Inputs** (single entity, continuing audits only, IFRS):
-- Last year's audited TB and audited statements (Word) → opening balances and last year's wording.
-- Client's current-year TB, full journal export with an entry number on every journal line (Excel), one **line-item schedule** per line item (Excel, fixed layout: journal lines + rollforward with formula cells), aged AR listing (Excel).
-- Client-prepared statements and notes (Word, one fixed template for synthetic clients).
-- Auditor enters performance materiality and clearly trivial threshold.
+   Confirmed mappings are saved per client and offered again next year.
+5. **Run** (one button). The server examines every ready cycle and applies the **stop rule**: any non-zero difference stops the run. If nothing differs, the same run compares the four **client-prepared statements**. Each run is frozen forever.
+6. **Results**, shown on the web page:
+   - stop-rule differences that must be fixed
+   - judgement flags, ranked
+   - fluctuations against last year
+   - rollforwards and lead schedules
+   - coverage map
+   - statements comparison
+   - Excel workpapers download
 
-**Stage 1 — line-item schedules**
-- Every line item (shallow): opening = last year's audited closing; opening + movements = closing; formula cells not overwritten with typed numbers.
-- Revenue cycle (deep): each journal line on the AR schedule classified by the other side of its entry (Cr Revenue → credit sale, Dr Cash → receipt, Dr Allowance → write-off …); lines the rules can't place are classified by an agent and confirmed by the auditor. Two rollforwards — gross AR (opening + credit sales − receipts − credit notes − write-offs) and allowance for doubtful debts (opening + charge − write-offs used ± reversals). Journal entry tests (ISA 240). Unbalanced entries flagged first.
+   The auditor records a **disposition** on each flag and on each fluctuation that needs an explanation.
+7. **Re-run** after the client fixes something. The auditor re-uploads, which adds a new **file version** and never overwrites the old one. Each flag shows resolved, still open, or new against the previous run.
+8. **Complete engagement** (engagement manager). The engagement becomes read-only and its closing balances become next year's opening balances.
 
-**Stage 2 — TB and cross-checks**
-- Every line-item schedule closing balance = TB.
-- Revenue-cycle cross-checks through shared entries: credit sales + cash sales (+ output VAT) = revenue split; allowance charge − reversals = bad debt expense; AR receipts = cash journal receipts.
+## Roles and access
+- **Firm admin**: creates clients, opens each year's engagement and assigns its engagement manager.
+- **Engagement manager**: adds preparers and reviewers, edits the engagement settings, and completes the engagement.
+- **Preparer**: does the preparation, starts runs and records dispositions.
+- **Reviewer**: sign-off is deferred until after Dec 1.
 
-**Stop rule**: any difference above clearly trivial in Stages 1–2 (or opening balances) → report all of them across every line item, skip Stage 3. Re-run = re-upload the whole package; previous flags shown as resolved/unresolved.
+Access is per engagement. A client is visible only through an engagement you are on. Being on FY2026's team also lets you read FY2025's opening balances and audited statements, but not its working files or flags. Access is enforced in the database with row-level security (RLS) on every table and on the Storage bucket, not only hidden in the UI.
 
-**Stage 3 — client-prepared statements**
-- Amounts on all four statements vs rebuilt statements (rounding tolerance for presented amounts).
-- Cash flow: net change in cash = change in balance-sheet cash; receivables line = AR rollforward; casts. Other lines marked "not examined".
-- Notes (revenue cycle + accounting policy): numbers in text match rebuilt figures; stale wording; three-way comparison against last year's audited wording and the client template (missing required item / conflicting wording / changed vs last year without template change → flags; same meaning → matched with agent's reasoning and quoted sentence).
-- Template version chosen by the client's year-end (e.g. IAS 1 for FY2026, IFRS 18 for periods beginning on/after 1 Jan 2027; early adoption marked by the auditor).
+**Login checks:**
+- invitation-only accounts
+- email verification
+- password reset
+- Supabase's rate limiting on failed sign-ins
+- 8-hour session timeout
+- RLS access tests proving that a user can't read another team's engagement even through the API
 
-**Output**: flags ranked against performance materiality and clearly trivial, each linked to the rows/entries/sentences behind it; Excel export.
+Later: MFA and an audit log of logins and access.
 
-**Rule**: deterministic code computes every amount; agents only map, classify, compare wording and narrate (ADR 0001).
+## Engagement settings
+Recorded when the engagement is opened:
+- client
+- year-end and period start
+- framework (IFRS, locked once created)
+- currency and **presentation unit**
+- **performance materiality**
+- **clearly trivial threshold**
+- fluctuation thresholds (percentage and amount)
 
-## Test data: synthetic companies
-A deterministic double-entry engine generates two years of ledger per company (with VAT), every line-item schedule, the aged AR listing, last year's audited and this year's client-prepared statements in Word, planted misstatements and an answer key. The demo illustrative set is written by me (published illustrative sets are copyrighted and are only ever uploaded by a firm, never bundled or sent to a free-tier model).
+Only the manager can edit the settings. Each run records the values it used, and edits apply from the next run.
 
-## Focus: Holistic Journey + AI — evals
-Plant at least one misstatement per stage: opening balance ≠ last year's audited; typed number over a formula; schedule movement ≠ journals; allowance charge ≠ bad debt expense; revenue credited to an unusual account; transposed digits on the statement face; stale year in a note; missing ageing table; conflicting policy wording. Measure detection and false flags per stage, whether the stop rule fired exactly when it should (and not for differences below clearly trivial), classification-agent accuracy vs true categories, and wording-agent accuracy on planted missing/conflicting items.
+## Thresholds and the stop rule
+- **Exact match** before the statements: opening balances, schedule vs TB, rollforward vs TB, aged listing vs TB, and the cross-checks (credit sales vs revenue, allowance charge vs impairment expense) must agree to the cent.
+- **Statements**: each rebuilt figure is rounded to the presentation unit, and must then equal the presented amount exactly. Totals and subtotals must add up exactly as presented.
+- **Clearly trivial and performance materiality** only rank the flags that need judgement (journal-entry tests, AI-classified lines, ageing and allowance items, misclassifications). They never let a difference pass.
+- **Fluctuations** use their own percentage-and-amount thresholds. They need a disposition, but never stop a run.
 
-## Roadmap
-| When | Build |
+## Cycles
+Every statement line belongs to a cycle. The results page shows the full cycle map with each line's coverage.
+
+- **Revenue cycle (deep)**: Revenue, Trade receivables (with the loss allowance), and Impairment losses on trade receivables. These are the existing cycle manifest, `revenue-cycle` agent logic, and line-item skills.
+- **Every other line**: the shallow check only (opening + movements = closing, and agrees with the TB), labelled as such.
+
+**Revenue-cycle files:**
+
+| File | Required? |
 |---|---|
-| **v1 — due Tue Nov 17, 5:30 PM** | Live link. Sign-up/login with email, password and employee ID (Supabase Auth, RLS on profiles). "Try the sample client" first run (or upload). Two scripted sample clients: A stops at Stage 2, B passes and has a transposed figure on its Word statements. Revenue cycle only: opening balances, gross AR rollforward, schedule vs TB, credit sales vs revenue cross-check, stop rule, Stage 3 amounts on balance sheet + income statement read from Word. Classification via the revenue cycle skill (Gemini free tier, server-side key, spending limit). Flags list + Excel download. No client data in the database — files parsed in the browser. Word spike done (mammoth reads statement tables). Spec: issue #1. |
-| **v2 — Nov 18 → Dec 1 (fair)** | **Platform (spec: issue #2):** firms with invitation-only joining, engagements (client ID, year-end, framework locked; IFRS only), engagement teams (manager/preparer/reviewer), upload page (engagement files + cycles → line items, per-slot checks, monthly journal export as 12 files or zip, not applicable), file versions, cycle runs with Start cycle and Examine statements gating, fluctuations, dispositions and reviewer sign-off, dashboard and workflow chart, Google Drive storage (`drive.file`). **Checks:** 1. Illustrative set upload + client template + three-way wording comparison for revenue-cycle notes and the accounting policy note. 2. Allowance rollforward + bad debt expense cross-check, cash cross-check, VAT. 3. Shallow checks for every line item; cash flow and equity statements; "not examined" coverage map. 4. Re-run with resolved flags. 5. Full synthetic engine + eval harness. 6. AI summary. Priorities adjusted from v1 user tests. |
+| Current TB | Required |
+| Journal export | Required |
+| Aged AR listing | Required |
+| Client-prepared statements (.docx, fixed synthetic template) | Required |
+| Prior-year audited TB | Only when there is no completed prior engagement |
+| Line-item schedule | Optional: checked when present, otherwise the rollforward comes from the journals alone |
+| Provision matrix | Optional |
 
-**Out**: group consolidation, reading client formulas to explain differences, cutoff/shipping listing, recomputing expected credit loss rates, proposed adjustments list, re-running only the changed file, deep checks for cycles beyond revenue, FX, arbitrary client layouts, automatic template updates.
+## Statements comparison (Dec 1 scope)
+On all four statements:
+- (a) each figure on the face equals the rebuilt figure from mapped TB balances
+- (b) totals and subtotals add up
+- (c) the statements agree with each other: profit across the income statement and equity statement, closing cash across the balance sheet and cash flow statement, total equity across the balance sheet and equity statement
+- (d) comparatives equal last year's audited figures
 
-## Tech stack
-- **Next.js on Vercel** — UI and the one server route that calls the model.
-- **SheetJS** for Excel in the browser; a Word reader (to be chosen in the spike) for the client's statements.
-- **Gemini free tier** — called only through cycle skills (instruction + tool files in the repo) for judgment tasks; synthetic data only; results cached; spending limit set before sharing the link.
-- **Supabase** — v1: Auth + profiles; v2: firms, engagements, teams, file versions, runs, dispositions, sign-offs (metadata only, never client figures). RLS on every table.
-- **Google Drive** (v2) — firm shared drive, `drive.file` permission, one folder tree per engagement, each file version a separate file; uploads go browser → Drive (Vercel functions cap requests at 4.5 MB).
-- MCP/CLIs: Vercel CLI, GitHub CLI, Supabase MCP (v2).
+Numbers quoted in the notes and wording checks against the client template come later (issue #3).
+
+## Architecture (ADR 0003)
+- **Next.js on Vercel.** The web app is the product.
+- **One engine.** The skill scripts (`.claude/skills/audit-start/scripts`) are ported to TypeScript in `web/src/lib/engine` and become the only copy of the checks. The v1 `web/src/lib/examination` is deleted. The Claude Code skills become a thin command-line wrapper over the engine, kept for development and evaluation.
+- **Code computes every amount (ADR 0001).** The model only suggests column mappings, account mappings and classifications, and writes narratives. The auditor confirms every suggestion before it is saved.
+- **Runs execute on the server.** A server function reads the file versions from Storage, runs the engine and saves the run. Uploads go straight from the browser to Storage.
+- **Supabase**:
+  - Auth
+  - Postgres for firms, clients, engagements, teams, settings, file versions, mappings, classifications, runs, flags and dispositions
+  - a private Storage bucket with engagement-scoped paths
+  - RLS everywhere
+- **AI**: the Claude API (a Sonnet-class model), called only from the server, with a monthly spending limit. Results are cached per file version. Synthetic data only.
+
+## Demo for the fair
+- One firm. **Carol** is the firm admin.
+- **Alice** manages Harbour Trading (clean sample) and is a preparer on Bayside Co (the messy sample, renamed). **Bob** is on Bayside only.
+- Each client has a seeded completed FY2025 engagement, so the opening-balance pull is visible.
+- What the demo shows:
+  - Bob can't see Harbour at all.
+  - Harbour passes the stop rule, and the statements comparison finds the transposed Revenue figure (−18,000).
+  - Bayside stops and lists every difference.
+
+## Evaluation
+- The answer-key checks for the clean and messy engagements run in `vitest` against the engine: the right flags, no false flags, and the stop rule firing exactly when it should under exact match.
+- RLS tests for each role and for cross-team access.
+- Classification and mapping accuracy measured against the synthetic answer keys.
+
+## Build order (Nov 28 → Dec 1)
+1. **Auth and access.** Schema for firms, clients, engagements, teams and roles. RLS and access tests. Invitation, verification, reset and session timeout. Seed script for the demo cast.
+2. **My engagements** list, and engagement settings.
+3. **Engine port** into `web/src/lib/engine`, with the answer-key tests passing. Point the skills at it.
+4. **Opening balances**: from the completed prior engagement, with the prior-year TB upload as the fallback.
+5. **Files**: Storage upload slots, file versions, and per-slot column checks.
+6. **Column mapping, account mapping, then classification**: rules, then an AI suggestion, then the auditor confirms. Mappings are carried forward per client.
+7. **Run on the server**: stop rule, statements comparison (a)–(d), frozen runs.
+8. **Results page** with dispositions, previous-run comparison and workpapers download.
+9. **Complete engagement**, deploy, `/security-review`, then test with auditors.
+
+**Deferred**:
+- reviewer sign-off
+- proposed adjustments and adjusted statements in the web app (the Claude Code skill already has them)
+- Google Drive storage
+- notes and wording checks
+- deep checks for cycles beyond revenue
+- MFA and the login audit log
+- consolidation, FX, and arbitrary client layouts
 
 ## Risks
-- One day for v1: keep it to the revenue cycle and two scripted sample clients.
-- Reading Word reliably: fixed template in v1; spike first.
-- Wording comparison is judgment: agent must quote the sentence it relied on; evaluated on planted items.
-- Copyright: illustrative sets and IFRS text are never bundled or sent to a free-tier model.
+- **Three days.** Auth and access come first. If time runs short, cut from the end of the build order, never from access control.
+- **Exact match is strict.** Real data will almost always stop on its first run, so the previous-run comparison and clear "must fix" listing matter for the demo story.
+- **Porting the engine.** The answer-key tests must pass before the web app uses the engine.
+- **Client data.** Synthetic only until a firm agrees. Client data never goes to free-tier models. IFRS text and illustrative sets are never bundled.
 
 ---
 
@@ -79,29 +159,45 @@ Plant at least one misstatement per stage: opening balance ≠ last year's audit
 
 At least 3 auditors. Record their words.
 
-1. Tell me about the last time you built a rollforward or lead schedule for a client. What did you start from?
-2. What took the longest on that engagement before you could start actual testing?
+1. Tell me about the last time you reconciled a client's year-end numbers to their schedules. What did you start from?
+2. What took the longest before you could start actual testing?
 3. When the numbers didn't tie, how did you find out why?
 4. How do you decide which fluctuations or entries to look deeper into?
-5. What tools or spreadsheets do you use for this today, and what do you wish they did?
+5. Would you trust a tool that stops on any difference, however small? What would you want it to show you?
 
 ---
 
 ## Decisions log
-- **Nov 16 platform design:** login with email + password + employee ID (Supabase Auth); firms join by invitation; engagement = client + year with a locked framework (IFRS first; US GAAP and EAS later); engagement team with preparer/reviewer roles; upload page = engagement files + cycles → line items; monthly journal export (12 files or zip); Start cycle per cycle, Examine statements only when all cycles pass; orchestrator is code, AI only via cycle skills on Gemini's free tier; fluctuations need explanations but never stop a run; every flag and fluctuation gets a disposition before reviewer sign-off; runs and file versions are never edited or deleted; Google Drive in v2. Specs: issue #1 (v1), issue #2 (v2 platform).
-- **Nov 16:** focus only on Audit Workbench; Filing Analyzer plan and proposal removed.
-- **Nov 16 design session (Audit Workbench):** multi-agent design agreed — orchestrator with one agent per cycle; full four-statement skeleton plus one deep cycle (revenue: Revenue, AR, allowance); deterministic code computes every number (ADR 0001); three stages with a stop rule before examining the client's Word statements; wording compared against last year's audited wording and a client template tailored from the firm's yearly illustrative set. "Consolidated" means group consolidation and stays out of scope. Workbook-formula understanding (Nov 6) becomes a later input mode. v1 scope cut to fit the Nov 17 deadline; see Roadmap.
-- **Nov 6 latest direction:** start with financial-statement draft automation through accounting skills and orchestration. Focus on understanding existing workbook rules/formulas, preserving calculation logic during source updates, and detecting anomalies. See `research/2026-11-06-drafting-assistant-direction.md`. Earlier Revenue/AR scope remains a possible first skill; it is not a complete specification for the newly chosen drafting outcome. Detailed scope and implementation remain pending.
-- **Nov 6 audience clarification:** the ambition is to serve all auditors. Small external audit firms can be the initial goal; the discovery form should include other auditor segments and analyze their needs separately. This does not expand the current Revenue/AR prototype scope automatically.
-- **Nov 3 update:** page now covers **Audit Workbench only** (Filing Analyzer dropped). Users: auditors. Focus: **Holistic Journey + AI** — AI gives suggestions for the initial financial analysis for auditors to inspect. Problem statement rewritten in my own words on the page.
-- Audit Workbench = auditor productivity tool (not a training simulator).
-- Frameworks: IFRS + ISA; v1 = Revenue + AR only; synthetic companies via deterministic engine; fixed schedule templates in v1.
-- Compares against client-prepared statements (rebuilding from the same journals alone always ties).
-- AI focus; IFRS/ISA paraphrased + cited, never reproduced.
-
-## Still to do for v1 (due Nov 17, 5:30 PM)
-- [ ] Rewrite the out-of-date parts of `proposal/index.html` (v1 inputs, out-of-scope list, roadmap) in your own words.
-- [ ] Build v1 slice by slice and deploy to Vercel early (see Roadmap).
-- [ ] Before shipping: keys in env vars only, deny rule for `.env`, model spending limit, `/security-review`.
-- [ ] Test with ≥2 real auditors, watching without helping; record what they did and said.
-- [ ] Write the v2 plan from those tests.
+- **Nov 28 platform plan** (this rewrite):
+  - The web platform is the product, and the skill scripts become its engine (ADR 0003, superseding ADR 0002).
+  - Access is per engagement, with roles firm admin, engagement manager, preparer and reviewer.
+  - Opening balances come from the last completed engagement, with the prior-year TB as the fallback.
+  - The stop rule is now exact match: clearly trivial and performance materiality only rank judgement flags.
+  - Statements are compared after rounding to the presentation unit.
+  - Every TB account must be mapped.
+  - Preparation (files → column mapping → account mapping → classification) comes before a run, and the statements comparison runs automatically when nothing differs.
+  - Storage is Supabase Storage, and the AI is the Claude API.
+  - Dispositions are in for Dec 1. Sign-off and adjustments in the web app are deferred.
+- **Nov 17 skills-first design** (ADR 0002, now superseded): the examination was built as Claude Code skills (an `audit-start` orchestrator, a `revenue-cycle` agent and line-item skills) with Node scripts computing every amount, plus a local status page, proposed adjustments and adjusted statements. These remain as the developer and evaluation tool.
+- **Nov 17 v1 shipped** (PR #4–#6): Supabase sign-in with employee ID, and a browser-only revenue-cycle examination with the stop rule and Word statement comparison. Specs: issues #1 (v1), #2 (v2 platform), #3 (v2 checks).
+- **Nov 16 platform design**:
+  - Firms join by invitation.
+  - An engagement is one client and one year, with a locked framework.
+  - Engagement teams have preparer and reviewer roles.
+  - Fluctuations need explanations but never stop a run.
+  - Runs and file versions are never edited.
+  - The orchestrator was code, with Gemini free tier for judgement (superseded).
+- **Nov 16 design session**:
+  - An orchestrator with one agent per cycle.
+  - Deterministic code computes every number (ADR 0001).
+  - Three stages, with a stop rule before the client's statements.
+  - Wording compared against last year and against a client template tailored from the firm's illustrative set.
+  - "Consolidated" is reserved for group consolidation, which is out of scope.
+- **Nov 6**:
+  - The audience is all auditors, with small firms as the initial segment.
+  - Explored financial-statement drafting automation (see `research/2026-11-06-drafting-assistant-direction.md`).
+- **Nov 3**:
+  - Audit Workbench only (Filing Analyzer dropped).
+  - A productivity tool, not a training simulator.
+  - IFRS + ISA.
+  - Synthetic companies with planted misstatements.

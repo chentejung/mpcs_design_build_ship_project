@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { INSTRUCTIONS, SUGGESTION_KINDS, type SuggestionKind } from "./instructions";
 
 export type SuggestItem = { id: string; text: string };
@@ -10,7 +11,20 @@ export type SuggestDeps = {
   model: SuggestModel;
   /** Whether the caller may prepare (upload, map, classify on) this engagement. */
   canPrepare: (engagementId: string) => Promise<boolean>;
+  /**
+   * The model's earlier answers, per engagement and question. The same file version gives the same
+   * items, so asking again (or re-running) doesn't call the model twice.
+   */
+  cache?: {
+    get: (engagementId: string, key: string) => Promise<unknown | null>;
+    set: (engagementId: string, key: string, value: unknown) => Promise<void>;
+  };
 };
+
+/** Identifies one question: the kind, the items asked about and the allowed targets. */
+export function questionKey(kind: SuggestionKind, items: SuggestItem[], targets: string[]): string {
+  return createHash("sha256").update(JSON.stringify([INSTRUCTIONS[kind], items, targets])).digest("hex");
+}
 
 export const MAX_ITEMS = 200;
 
@@ -40,16 +54,21 @@ export async function handleSuggest(request: Request, deps: SuggestDeps): Promis
   }
   if (!req.items.length) return Response.json({ suggestions: [] });
 
-  let raw: unknown;
-  try {
-    raw = await deps.model({
-      system: INSTRUCTIONS[req.kind],
-      user: [`Allowed targets: ${req.targets.map((t) => JSON.stringify(t)).join(", ")}`, "", "Items:", ...req.items.map((i) => `- id ${JSON.stringify(i.id)}: ${i.text}`)].join("\n"),
-      targets: req.targets,
-    });
-  } catch (err) {
-    console.error("suggestion model failed", err);
-    return Response.json({ error: "The suggestion service is unavailable. Map these by hand or try again shortly." }, { status: 502 });
+  const key = questionKey(req.kind, req.items, req.targets);
+  let raw: unknown = deps.cache ? await deps.cache.get(req.engagementId, key) : null;
+  if (raw === null) {
+    try {
+      raw = await deps.model({
+        system: INSTRUCTIONS[req.kind],
+        user: [`Allowed targets: ${req.targets.map((t) => JSON.stringify(t)).join(", ")}`, "", "Items:", ...req.items.map((i) => `- id ${JSON.stringify(i.id)}: ${i.text}`)].join("\n"),
+        targets: req.targets,
+      });
+    } catch (err) {
+      console.error("suggestion model failed", err);
+      return Response.json({ error: "The suggestion service is unavailable. Map these by hand or try again shortly." }, { status: 502 });
+    }
+    // A declined answer (null) isn't cached, so the next request asks again.
+    if (raw !== null && deps.cache) await deps.cache.set(req.engagementId, key, raw);
   }
 
   const asked = new Set(req.items.map((i) => i.id));

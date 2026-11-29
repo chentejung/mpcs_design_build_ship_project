@@ -15,5 +15,15 @@ export async function POST(request: Request) {
       const { data } = await supabase.rpc("can_prepare", { p_engagement_id: engagementId });
       return data === true;
     },
+    cache: {
+      get: async (engagementId, key) => {
+        const { data } = await supabase.from("suggestions").select("answer").eq("engagement_id", engagementId).eq("question_key", key).maybeSingle();
+        return data?.answer ?? null;
+      },
+      set: async (engagementId, key, answer) => {
+        // Another request may have stored the same answer first; either copy will do.
+        await supabase.from("suggestions").upsert({ engagement_id: engagementId, question_key: key, answer }, { ignoreDuplicates: true });
+      },
+    },
   });
 }

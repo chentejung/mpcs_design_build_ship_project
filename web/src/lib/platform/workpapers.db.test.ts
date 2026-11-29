@@ -226,3 +226,32 @@ describe("who can prepare", () => {
     expect(answers).toEqual([true, true, false, false]);
   });
 });
+
+describe("cached AI suggestions", () => {
+  let w: World;
+  beforeAll(async () => {
+    w = await world();
+  });
+
+  it("lets the engagement's preparers store an answer the team can read, hidden from other teams", async () => {
+    const stored = await w.erin.client.from("suggestions").insert({ engagement_id: w.harbour2026, question_key: "k1", answer: { suggestions: [] } });
+    const team = await w.alice.client.from("suggestions").select("answer").eq("engagement_id", w.harbour2026).eq("question_key", "k1");
+    const outsider = await w.dan.client.from("suggestions").select("answer").eq("engagement_id", w.harbour2026);
+    const outsiderWrite = await w.dan.client.from("suggestions").insert({ engagement_id: w.harbour2026, question_key: "k2", answer: {} });
+
+    expect(stored.error).toBeNull();
+    expect(team.data).toEqual([{ answer: { suggestions: [] } }]);
+    expect(outsider.data).toEqual([]);
+    expect(outsiderWrite.error?.code).toBe("42501");
+  });
+
+  it("keeps the first answer when two requests store the same question", async () => {
+    const again = await w.erin.client
+      .from("suggestions")
+      .upsert({ engagement_id: w.harbour2026, question_key: "k1", answer: { suggestions: ["later"] } }, { ignoreDuplicates: true });
+    const { data } = await w.erin.client.from("suggestions").select("answer").eq("engagement_id", w.harbour2026).eq("question_key", "k1");
+
+    expect(again.error).toBeNull();
+    expect(data).toEqual([{ answer: { suggestions: [] } }]);
+  });
+});

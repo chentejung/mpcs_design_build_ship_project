@@ -23,7 +23,9 @@ export async function buildPriorFromFiles(input: {
   const year = yearOf(input.yearEnd);
   const problems = [
     ...(await slotProblems("priorYearTb", input.priorYearTb, input.columnMap ?? {})),
-    ...(await slotProblems("priorYearStatements", input.priorYearStatements, {}, { periodStart: `${year}-01-01`, yearEnd: `${year + 1}-12-31` })),
+    // Prior-year statements are checked for columns headed `year` and `year - 1`, relative to the
+    // engagement that follows them.
+    ...(await slotProblems("priorYearStatements", input.priorYearStatements, {}, { periodStart: `${year + 1}-01-01`, yearEnd: `${year + 1}-12-31` })),
   ];
   if (problems.length) return { prior: null, problems };
   const tbRows = readTrialBalance("priorYearTb", input.priorYearTb, input.columnMap ?? {});

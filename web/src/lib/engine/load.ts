@@ -26,7 +26,7 @@ function guard<T>(slot: SlotId, file: UploadedFile, read: () => T): { value: T }
     return { value: read() };
   } catch (e) {
     const message = e instanceof FileReadError ? e.message : `${file.name} could not be read (${(e as Error).message}).`;
-    return { problem: { slot, file: file.name, code: e instanceof FileReadError && /could not be read/.test(e.message) ? "unreadable-file" : "template", message } };
+    return { problem: { slot, file: file.name, code: e instanceof FileReadError ? "unreadable-file" : "template", message } };
   }
 }
 

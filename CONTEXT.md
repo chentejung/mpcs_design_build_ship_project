@@ -80,13 +80,17 @@ _Avoid_: Format, schema, sheet layout
 The summary workpaper for one line item, listing the client accounts mapped to it with prior-year balance, current-year balance and differences.
 _Avoid_: Reconciled sheet, summary sheet
 
+**Column mapping**:
+The assignment of each column header in an uploaded file to a field of its schedule template (e.g. "Doc No." → Entry number); confirmed before account mapping and carried forward to the client's next engagement.
+_Avoid_: Field mapping, header mapping
+
 **Account mapping**:
-The assignment of each client ledger account to the line item it rolls up into.
+The assignment of each client ledger account to the line item it rolls up into; confirmed by the auditor and carried forward to the client's next engagement.
 _Avoid_: Classification, CoA mapping
 
 **Opening balances**:
-The balances at the start of the current period, carried forward from the prior year's audited closing position.
-_Avoid_: Beginning values, prior-year figures (those are the comparatives)
+The balances at the start of the current period, carried forward from the prior year's audited closing position: the prior engagement's adjusted statements when it was audited on the platform, otherwise the prior-year audited trial balance the auditor uploads.
+_Avoid_: Beginning balance, beginning values, prior-year figures (those are the comparatives)
 
 **Client-prepared statements**:
 The trial balance and financial statements, including notes, that the client produced for the current period; the auditor examines these and does not prepare them.
@@ -117,17 +121,21 @@ How deeply each statement line was examined in a run: deep (rebuilt from journal
 _Avoid_: Scope, completeness
 
 **Stop rule**:
-Any difference above the clearly trivial threshold in opening balances, line-item schedules, the trial balance or a cross-check means the client-prepared statements are not examined in that run; every such difference across all line items is still reported first.
+Any non-zero difference in opening balances, line-item schedules, the trial balance or a cross-check means the client-prepared statements are not examined in that run, whatever its size; every such difference across all line items is still reported first.
 _Avoid_: Gate, blocker, halt
 
 ### Engagements
+
+**Client**:
+The audited company, which persists across years and has one engagement per reporting year; an auditor sees a client only through an engagement they are on.
+_Avoid_: Customer, entity (when meaning the audited company in the platform)
 
 **Firm**:
 The audit firm a user belongs to; people join only by invitation, and every engagement belongs to exactly one firm.
 _Avoid_: Organisation, tenant, company (the client is a company too)
 
 **Orchestrator**:
-The agent the auditor talks to: when the auditor starts an audit, it checks every cycle's folder for its required files, starts the cycle agent of each cycle ready to run, runs the cross-checks that span cycles, applies the stop rule and assembles the results.
+The coordinator of a run (in the Claude Code developer tool, the agent the developer talks to): when a run starts, it checks every cycle's folder for its required files, starts the cycle agent of each cycle ready to run, runs the cross-checks that span cycles, applies the stop rule and assembles the results.
 _Avoid_: Main agent, master agent
 
 **Cycle agent**:
@@ -142,20 +150,32 @@ _Avoid_: Cycle skill, agent
 One audit of one client for one reporting year, with its own engagement team, accounting framework (locked once created), files and results.
 _Avoid_: Project, job, audit information, client (the client is the audited company, not the audit)
 
+**Preparation**:
+The steps before a run, each confirmed by the auditor: uploading files, column mapping, account mapping, and classifying the journal lines the rules can't place.
+_Avoid_: Setup (setup is opening the engagement), pre-processing
+
+**Completed engagement**:
+An engagement its manager has marked complete: it becomes read-only, and its closing balances become the opening balances of the client's next engagement.
+_Avoid_: Closed, archived, signed-off engagement (sign-off is per run)
+
 **Engagement folder**:
-The directory tree holding one engagement's files: a shared folder for engagement-wide files (trial balances, journal export, statements), one folder per cycle holding one folder per line item for that line item's schedules, and the record of every run.
+The stored tree holding one engagement's files: a shared folder for engagement-wide files (trial balances, journal export, statements), one folder per cycle holding one folder per line item for that line item's schedules, and the record of every run.
 _Avoid_: Accounting structure, upload area, workspace
 
-**Run**:
-One examination of an engagement started by the auditor, recording which files it read and every result; never edited afterwards.
-_Avoid_: Job, execution, pass
+**Firm admin**:
+A firm member who creates clients and opens each year's engagement, assigning its engagement manager.
+_Avoid_: Administrator, superuser, partner (a partner is a reviewer)
+
+**Engagement manager**:
+The engagement team member who adds preparers and reviewers to the engagement.
+_Avoid_: Owner, lead
 
 **Engagement team**:
-The people allowed to work on an engagement, added by the engagement manager; each member is a preparer or a reviewer.
+The only people who can see an engagement, added by the engagement manager; each member is a preparer or a reviewer, and membership also lets them read the prior engagement's opening balances and audited statements, but not its working files or flags.
 _Avoid_: Audit team (when meaning the whole firm), members, users
 
 **Preparer**:
-An engagement team member who uploads files and runs cycle checks.
+An engagement team member who does the preparation, starts runs and records dispositions.
 _Avoid_: Staff, junior, user
 
 **Reviewer**:
@@ -171,8 +191,8 @@ The client's full set of journal lines for the year, possibly delivered as one f
 _Avoid_: GL dump, journals, ledger
 
 **Run**:
-One execution of a cycle's checks or of the statement examination, kept unchanged forever, recording who ran it, when, which file versions and thresholds it used, its outcome and its flags.
-_Avoid_: Job, execution, check (a check is one test within a run)
+One examination of an engagement started by the auditor after its preparation is done: every ready cycle's checks, the stop rule and, when nothing differs, the comparison of the client-prepared statements; kept unchanged forever, recording who ran it, when, which file versions and thresholds it used, its outcome and its flags.
+_Avoid_: Job, execution, pass, check (a check is one test within a run)
 
 **File version**:
 One upload of a file into its slot; a re-upload creates the next version and never deletes or overwrites earlier ones.
@@ -192,13 +212,17 @@ _Avoid_: Approval, review (review is the activity; sign-off is its recorded outc
 The change in a line item's balance from last year's audited figure to this year's; one that exceeds both the percentage and the amount threshold needs an explanation from the auditor, but is not a difference and never triggers the stop rule.
 _Avoid_: Difference, variance, movement (movement is a rollforward category)
 
+**Presentation unit**:
+The unit the client-prepared statements are presented in (e.g. whole currency units or thousands); rebuilt figures are rounded to it and must then equal the presented amounts exactly.
+_Avoid_: Rounding tolerance, precision
+
 **Performance materiality**:
-An amount the auditor enters for the engagement; flagged differences above it are ranked as most important.
+An amount the auditor enters for the engagement; flags needing the auditor's judgement above it are ranked as most important.
 _Avoid_: Threshold, tolerance
 
 **Clearly trivial threshold**:
-An amount the auditor enters below which a difference is still flagged but ranked as clearly trivial.
-_Avoid_: De minimis, rounding (rounding tolerance is separate and only applies to presented amounts)
+An amount the auditor enters as a reference for judgement on transactions: flags the auditor must judge (journal-entry tests, AI-classified lines, ageing and allowance items, misclassifications) below it are ranked clearly trivial; it never lets a difference pass the stop rule.
+_Avoid_: De minimis, tolerance, rounding
 
 **Assertion**:
 A claim management implicitly makes about a line item — existence/occurrence, completeness, valuation, rights and obligations, cutoff, presentation.

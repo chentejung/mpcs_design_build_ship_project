@@ -33,7 +33,7 @@ export default function LoginPage() {
       footer={
         <>
           <p>
-            New here? <Link className="text-blue-700 underline" href="/signup">Create an account</Link>
+            New here? Accounts are by invitation: ask your firm admin.
           </p>
           <p>
             <Link className="text-blue-700 underline" href="/reset-password">Forgot your password?</Link>

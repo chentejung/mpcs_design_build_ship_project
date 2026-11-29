@@ -23,9 +23,9 @@ export default function UpdatePasswordPage() {
   }
 
   return (
-    <AuthCard title="Choose a new password">
+    <AuthCard title="Choose your password">
       <form onSubmit={onSubmit} className="space-y-3">
-        <Field label="New password" name="password" type="password" required minLength={8} autoComplete="new-password" />
+        <Field label="New password" name="password" type="password" required minLength={10} autoComplete="new-password" />
         {error && <Message kind="error">{error}</Message>}
         <Submit busy={busy}>Save password</Submit>
       </form>

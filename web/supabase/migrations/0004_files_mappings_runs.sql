@@ -45,7 +45,7 @@ $$;
 create table public.file_versions (
   id uuid primary key default gen_random_uuid(),
   engagement_id uuid not null references public.engagements (id),
-  slot text not null check (slot ~ '^[a-z0-9-]+$'),
+  slot text not null check (slot ~ '^[A-Za-z0-9-]+$'),
   version integer not null,
   files jsonb not null check (jsonb_typeof(files) = 'array'),
   uploaded_by uuid not null references public.profiles (id),
@@ -109,6 +109,7 @@ create table public.account_maps (
   account text not null,
   account_name text not null default '',
   statement_line text not null,
+  component text check (component in ('gross', 'loss-allowance')),
   source text not null check (source in ('rule', 'ai', 'manual')),
   confirmed_by uuid references public.profiles (id),
   confirmed_at timestamptz,

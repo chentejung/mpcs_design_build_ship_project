@@ -1,0 +1,9 @@
+// The examination engine: one pure function plus the preparation helpers the server calls.
+// Fixtures live in ./fixtures (they need the `docx` dev dependency, so they are not re-exported).
+export { examineEngagement } from "./examine";
+export { buildPriorFromFiles } from "./prior";
+export { checkFile, listUnclassifiedLines, matchColumns, statementLines, suggestAccountMapping } from "./preparation";
+export type { AccountSuggestion, ColumnMatch, UnclassifiedLine } from "./preparation";
+export { SLOT_TEMPLATES, RUN_SLOTS } from "./templates";
+export type { SlotTemplate, SheetTemplate } from "./templates";
+export * from "./types";

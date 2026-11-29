@@ -4,7 +4,7 @@
 //   messy ("Bayside Co"):          planted misstatements in the revenue cycle, so the stop rule fires.
 // The generator works forwards (transactions → ledger → client files). Expected results in the
 // answer keys come from the plant definitions, never from running the engine.
-// Ported from .claude/skills/audit-start/scripts/dev/generate-fixtures.mjs, extended to all four
+// Ported from the former audit-start fixture generator, extended to all four
 // statements. Uses the `docx` dev dependency, so import it from tests and scripts only.
 import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
 import * as XLSX from "xlsx";

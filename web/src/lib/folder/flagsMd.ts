@@ -1,5 +1,5 @@
 // flags.md: the run's results for the auditor and the orchestrator, in reading order.
-import type { Candidate, Difference, JudgementFlag, Rank, RunResult, SourceRef, StatementDifference } from "@/lib/engine";
+import type { Candidate, Difference, JudgementFlag, Rank, SourceRef, StatementDifference } from "@/lib/engine";
 import { RANK_LABELS, sourceText } from "@/lib/export/workpapers";
 import type { RunRecord } from "./run";
 
@@ -7,7 +7,7 @@ export const money = (n: number | null | undefined) =>
   n == null ? "—" : n.toLocaleString("en-GB", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 
 const RANKS: Rank[] = ["above-pm", "between", "clearly-trivial"];
-const sources = (s: SourceRef[]) => (s.length ? `Sources: ${s.slice(0, 12).map(sourceText).join("; ")}${s.length > 12 ? `; and ${s.length - 12} more` : ""}` : "");
+const sources = (s: SourceRef[]) => (s.length ? `Sources: ${s.slice(0, 5).map(sourceText).join("; ")}${s.length > 5 ? `; and ${s.length - 5} more (run.json lists every source)` : ""}` : "");
 const candidateText = (c: Candidate) =>
   `${c.matched ? "✓" : "·"} ${c.test}${c.amount != null ? ` (${money(c.amount)})` : ""}: ${c.note}${c.entries?.length ? ` Entries: ${c.entries.join(", ")}.` : ""}`;
 

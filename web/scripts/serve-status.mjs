@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-// Usage: node serve.mjs <engagement-folder>
+// Usage: node scripts/serve-status.mjs <engagement-folder>
 //
 // Serves one engagement folder read-only on 127.0.0.1, so the status page (and the files it links
 // to) can be opened in a browser, including through VS Code Remote's port forwarding. Tries ports
 // 8740-8759 so the address stays stable, records { pid, port } in <folder>/.status-server.json, and
-// exits after two hours without a request. Started in the background by status.mjs --open.
+// exits after two hours without a request. Started in the background by `audit-cli.ts status --open`.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 
 const root = path.resolve(process.argv[2] ?? "");
 if (!process.argv[2] || !fs.existsSync(root)) {
-  console.error("Usage: node serve.mjs <engagement-folder>");
+  console.error("Usage: node scripts/serve-status.mjs <engagement-folder>");
   process.exit(1);
 }
 const stateFile = path.join(root, ".status-server.json");

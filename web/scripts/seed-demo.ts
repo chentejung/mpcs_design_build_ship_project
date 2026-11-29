@@ -31,10 +31,16 @@ const settings = (year: number) => ({
   fluctuation_amount: 10000,
 });
 
-async function must<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T> {
+async function must<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<NonNullable<T>> {
   const { data, error } = await p;
   if (error) throw error;
+  if (data === null || data === undefined) throw new Error("No data returned");
   return data;
+}
+
+async function check(p: PromiseLike<{ error: unknown }>): Promise<void> {
+  const { error } = await p;
+  if (error) throw error;
 }
 
 async function main() {
@@ -56,7 +62,7 @@ async function main() {
     });
     if (error) throw error;
     ids[key] = data.user.id;
-    await must(db.from("profiles").update({ firm_id: firm.id, is_firm_admin: key === "carol" }).eq("id", data.user.id));
+    await check(db.from("profiles").update({ firm_id: firm.id, is_firm_admin: key === "carol" }).eq("id", data.user.id));
   }
 
   const clients = [
@@ -69,14 +75,14 @@ async function main() {
       const engagement = await must(
         db.from("engagements").insert({ client_id: client.id, reporting_year: year, ...settings(year) }).select("id").single(),
       );
-      await must(
+      await check(
         db.from("engagement_members").insert([
           { engagement_id: engagement.id, user_id: c.manager, role: "manager" },
           ...c.others.map((o) => ({ engagement_id: engagement.id, user_id: o.id, role: o.role })),
         ]),
       );
       if (year === 2025) {
-        await must(
+        await check(
           db.from("engagements").update({ status: "completed", completed_at: new Date().toISOString(), completed_by: c.manager }).eq("id", engagement.id),
         );
       }

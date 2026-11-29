@@ -10,7 +10,8 @@
     "test": "vitest run --project unit",
     "test:watch": "vitest",
     "test:db": "vitest run --project db",
-    "seed:demo": "tsx scripts/seed-demo.ts"
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "audit": "tsx scripts/audit-cli.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

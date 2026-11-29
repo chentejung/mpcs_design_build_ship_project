@@ -1,4 +1,4 @@
-// The revenue cycle's deterministic checks (ported from scripts/cycles/revenue.mjs). Rebuilds the
+// The revenue cycle's deterministic checks (ported from the former audit-start scripts). Rebuilds the
 // trade receivables rollforwards (gross and loss allowance) from last year's audited closing balance
 // plus every journal line of the year, compares them with the TB, the aged listing and, when the
 // client provided them, its line-item schedules; re-performs the provision matrix when present;

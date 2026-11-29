@@ -32,7 +32,7 @@ flowchart LR
         READ["Package reader<br/>SheetJS + mammoth<br/>layout checks"]
         PKG[("In-memory<br/>client package")]
         EXAM["examine(files, settings, classifier)<br/>orchestrator — pure code"]
-        RANK["Flag ranking<br/>vs PM / clearly trivial"]
+        RANK["Judgement-flag ranking<br/>vs PM / clearly trivial"]
         UI["Results page<br/>flags · rebuilt figures ·<br/>unconfirmed classifications ·<br/>not-examined list"]
         XLS["Excel export<br/>flags + rollforward +<br/>classified journal lines"]
     end
@@ -89,20 +89,20 @@ flowchart TD
         TBC --> XC --> ODD
     end
 
-    S2 --> STOP{"Stop rule:<br/>any Stage 1–2 difference<br/>above clearly trivial?"}
+    S2 --> STOP{"Stop rule:<br/>any non-zero Stage 1–2<br/>difference?"}
 
     STOP -- "yes" --> STOPPED(["Stopped — report every Stage 1–2<br/>difference across all line items,<br/>say what the client must fix"])
     STOP -- "no" --> S3
 
     subgraph S3["Stage 3 — client-prepared statements"]
         WORD["Read statement tables<br/>from client's Word file"]
-        AMT["Current year vs rebuilt statements;<br/>comparatives vs last year's audited<br/>(rounding tolerance on presented amounts)"]
+        AMT["Current year vs rebuilt statements<br/>rounded to the presentation unit, then exact;<br/>comparatives vs last year's audited"]
         WORD --> AMT
     end
 
     S3 --> DONE(["Finished — ranked flags,<br/>each linked to its source rows"])
     STOPPED --> RANKS
-    DONE --> RANKS["Every flag ranked:<br/>above PM · between thresholds · clearly trivial"]
+    DONE --> RANKS["Judgement flags ranked:<br/>above PM · between thresholds · clearly trivial<br/>(differences are never ranked away)"]
 ```
 
 ---
@@ -279,7 +279,7 @@ stateDiagram-v2
     FileInvalid --> Ready : re-upload passes
     AwaitingFiles --> Ready : upload passes checks
     Ready --> Running : Start cycle
-    Running --> DifferencesFound : flags above clearly trivial
+    Running --> DifferencesFound : any non-zero difference
     Running --> Passed : no stopping differences
     DifferencesFound --> Ready : new file version
     Passed --> Reviewed : reviewer signs off

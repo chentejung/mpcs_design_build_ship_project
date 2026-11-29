@@ -1,4 +1,4 @@
-// Upload slots and their schedule templates (ported from the audit-start cycle manifests
+// Upload slots and their schedule templates (ported from the former audit-start cycle manifests
 // cycles/shared.json and cycles/revenue.json). Field names are what the engine reads; a client file
 // with other headers works once its column mapping is confirmed.
 import type { SlotId } from "./types";

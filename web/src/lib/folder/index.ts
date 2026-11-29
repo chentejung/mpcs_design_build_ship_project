@@ -8,3 +8,5 @@ export { writeFixtureFolders, FIXTURE_FOLDERS } from "./fixtures";
 export { checkAgainstAnswerKey, renderCheckReport, type CheckReport } from "./check";
 export { parseEngagementMd, SETTING_DEFAULTS } from "./settings";
 export { SLOT_PATHS, SIDE_FILES, DRAFTS_DIR, RUNS_DIR, STATUS_PAGE } from "./layout";
+export { addAdjustments, applyAdjustments, readAdjustments, readDispositions, type ProposedAdjustment, type Disposition } from "./adjust";
+export { buildStatusPage, writeStatusPage } from "./status";

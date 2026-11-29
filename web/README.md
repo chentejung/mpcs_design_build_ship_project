@@ -1,36 +1,48 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Audit Workbench (web)
 
-## Getting Started
+The auditor's web platform: invitation-only sign-in, engagements visible only to their engagement team, and the revenue-cycle examination. Plan: `../PLAN.md`; spec: issue #8; vocabulary: `../CONTEXT.md`.
 
-First, run the development server:
+## Running locally
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env    # fill in the Supabase URL and keys
+npm install
+npm run dev             # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Tests
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `npm test` runs the unit tests (engine, handlers, export). No services needed.
+- `npm run test:db` runs the access tests against a local Supabase stack. They sign in as real users and prove what each one can read and change.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The local stack needs Docker, or Podman with its socket:
 
-## Learn More
+```bash
+systemctl --user start podman.socket                            # Podman only
+export DOCKER_HOST=unix:///run/user/$(id -u)/podman/podman.sock # Podman only
+npx supabase start      # first run pulls the images
+npx supabase db reset   # applies supabase/migrations
+npm run test:db
+```
 
-To learn more about Next.js, take a look at the following resources:
+The local stack's auth settings live in `supabase/config.jsonc`:
+- public sign-up off (invitation only)
+- email verification on
+- passwords of at least 10 characters with letters and digits
+- 8-hour sessions
+- invitation and reset emails from `supabase/templates`, caught at http://127.0.0.1:54324
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+The hosted project needs the same settings in its dashboard.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Demo data
 
-## Deploy on Vercel
+```bash
+NEXT_PUBLIC_SUPABASE_URL=… SUPABASE_SECRET_KEY=… DEMO_PASSWORD=… npm run seed:demo
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Creates the Demo Audit LLP firm:
+- **Carol** (`carol@demo.test`): firm admin
+- **Alice** (`alice@demo.test`): manages Harbour Trading Ltd and prepares on Bayside Co
+- **Bob** (`bob@demo.test`): manages Bayside Co only
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Each client has a completed FY2025 engagement and an open FY2026 engagement.

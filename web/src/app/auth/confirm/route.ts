@@ -1,12 +1,12 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { safeNext } from "@/lib/auth/safeNext";
 
-/** Landing point for email links (sign-up confirmation, password reset). */
+/** Landing point for email links (invitations, password reset). */
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
-  const next = searchParams.get("next");
-  const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  const next = safeNext(searchParams.get("next"), origin);
   const supabase = await createClient();
   if (supabase) {
     const code = searchParams.get("code");
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
       : tokenHash && type
         ? await supabase.auth.verifyOtp({ token_hash: tokenHash, type })
         : { error: new Error("Missing code") };
-    if (!error) return NextResponse.redirect(new URL(safeNext, origin));
+    if (!error) return NextResponse.redirect(new URL(next, origin));
   }
   return NextResponse.redirect(new URL("/login", origin));
 }

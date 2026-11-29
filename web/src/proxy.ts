@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { authSkipped, supabaseConfig } from "@/lib/supabase/config";
 
-const PUBLIC_PATHS = ["/login", "/signup", "/reset-password", "/auth/"];
+const PUBLIC_PATHS = ["/login", "/reset-password", "/auth/"];
 
 /** Refreshes the Supabase session and sends visitors who aren't signed in to the login page. */
 export async function proxy(request: NextRequest) {

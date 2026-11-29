@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Impairment losses on trade receivables
 
-The judgment for the **impairment losses on trade receivables** line item, used by the revenue cycle agent on `runs/<run>/work/revenue.json`. The figures are in `impairment` (charge, reversals, direct write-offs, expected, TB) and in the `cross-check-impairment` flag. Every amount comes from the file.
+The judgment for the **impairment losses on trade receivables** line item, used by the revenue cycle agent on the engine's result (the preview the orchestrator gives it, or a run's `run.json`). The figures are in the loss allowance rollforward (`rollforwards`: impairment charge, reversals, write-offs used), the Impairment losses lead schedule (`leadSchedules`) and the `cross-check-impairment` difference, whose expected figure is the allowance charge less reversals plus direct write-offs and whose actual is the TB. Every amount comes from the file.
 
 ## What the line should hold
 
@@ -20,7 +20,7 @@ Use the method in the trade receivables skill's "Explain a difference" section, 
 - the allowance charge posted to another expense line (administrative expenses, for example): a **classification** misstatement, look at the other side of the allowance entries;
 - direct write-offs posted to a different expense account, so the P&L line looks low;
 - a recovery or reversal netted elsewhere;
-- allowance lines still unclassified (`unconfirmed-lines`), so the figure waits on the auditor.
+- allowance lines the auditor deferred (`restsOnUnclassified`, the `unclassified-lines` candidate), so the figure waits on the auditor.
 
 Give the next procedure: trace the year-end allowance entry to the provision matrix, and review the expense accounts for charges to receivables.
 

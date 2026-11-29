@@ -2,6 +2,8 @@
 // Fixtures live in ./fixtures (they need the `docx` dev dependency, so they are not re-exported).
 export { examineEngagement } from "./examine";
 export { buildPriorFromFiles } from "./prior";
+export { adjustStatements } from "./adjustments";
+export type { AdjustedRow, AdjustmentLine } from "./adjustments";
 export { checkFile, listUnclassifiedLines, matchColumns, statementLines, suggestAccountMapping } from "./preparation";
 export type { AccountSuggestion, ColumnMatch, UnclassifiedLine } from "./preparation";
 export { SLOT_TEMPLATES, RUN_SLOTS } from "./templates";

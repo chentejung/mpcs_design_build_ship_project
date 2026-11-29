@@ -50,7 +50,7 @@ export async function examineFolder(dir: string): Promise<{ state: FolderState; 
   const { input, problems } = await engagementInput(state);
   if (!input) {
     // Name every file problem too, so one round of fixes can clear them all.
-    const fileProblems = (await slotStatus(state)).flatMap((s) => s.problems).filter((p) => !problems.some((q) => q.message === p.message));
+    const fileProblems = (await slotStatus(state)).flatMap((s) => s.problems).filter((p) => !problems.some((q) => q.slot === p.slot && q.code === p.code));
     return { state, result: { outcome: "refused", problems: [...problems, ...fileProblems] } };
   }
   const result = await examineEngagement(input);

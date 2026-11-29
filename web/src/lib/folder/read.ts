@@ -231,7 +231,7 @@ export function priorYearEnd(yearEnd: string) {
 export async function priorFromFolder(state: FolderState): Promise<{ prior: PriorYear | null; problems: FolderProblem[] }> {
   const problems: FolderProblem[] = [];
   for (const slot of PRIOR_SLOTS) {
-    if (!state.files[slot]) problems.push({ slot, file: SLOT_PATHS[slot], code: "missing-file", message: `${SLOT_PATHS[slot]} is missing: ${SLOT_TEMPLATES[slot].description.replace(/;.*$/, "")}. Opening balances come from it.` });
+    if (!state.files[slot]) problems.push({ slot, file: SLOT_PATHS[slot], code: "missing-file", message: `${SLOT_PATHS[slot]} is missing: ${SLOT_TEMPLATES[slot].description.replace(/;.*$/, "")}. ${slot === "priorYearTb" ? "Opening balances come" : "Comparatives come"} from it.` });
   }
   if (problems.length || !state.settings) return { prior: null, problems };
   const built = await buildPriorFromFiles({
@@ -248,7 +248,7 @@ export async function priorFromFolder(state: FolderState): Promise<{ prior: Prio
 /** The engine input for a folder, or every problem that keeps the run from starting. */
 export async function engagementInput(state: FolderState): Promise<{ input: EngagementInput | null; problems: FolderProblem[] }> {
   const problems: FolderProblem[] = [
-    ...state.settingsProblems.map((message) => ({ file: SIDE_FILES.engagement, code: "settings" as const, message: `${SIDE_FILES.engagement}: ${message}` })),
+    ...state.settingsProblems.map((message) => ({ file: SIDE_FILES.engagement, code: "settings" as const, message: message.startsWith(SIDE_FILES.engagement) ? message : `${SIDE_FILES.engagement}: ${message}` })),
     ...state.sideFileProblems,
   ];
   const { prior, problems: priorProblems } = await priorFromFolder(state);

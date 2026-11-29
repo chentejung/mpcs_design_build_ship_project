@@ -62,7 +62,7 @@ function build(f: FindingInput): Omit<Difference, "candidates"> | null {
     expected: round2(f.expected),
     actual: round2(f.actual),
     difference,
-    sources: f.sources ?? [],
+    sources: (f.sources ?? []).map((src) => Object.fromEntries(Object.entries(src).filter(([, v]) => v !== undefined)) as SourceRef),
     restsOnUnclassified: f.restsOnUnclassified ?? false,
   };
 }

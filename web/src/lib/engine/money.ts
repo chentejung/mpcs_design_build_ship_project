@@ -1,6 +1,9 @@
 // Money arithmetic: amounts are kept to the cent; comparisons are exact to the cent.
 
-export const round2 = (n: number) => Math.round((n + Number.EPSILON * Math.sign(n)) * 100) / 100;
+export const round2 = (n: number) => {
+  const r = Math.round((n + Number.EPSILON * Math.sign(n)) * 100) / 100;
+  return r === 0 ? 0 : r; // never -0
+};
 
 export const sum = (xs: number[]) => round2(xs.reduce((s, x) => s + x, 0));
 

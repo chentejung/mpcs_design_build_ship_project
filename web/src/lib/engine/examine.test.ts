@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as XLSX from "xlsx";
 import { cellOf, editWorkbook, fixture, refusal, run, shape } from "./test-support";
 
 describe("examineEngagement: the answer keys", () => {
@@ -45,6 +46,125 @@ describe("examineEngagement: refusing a run whose preparation is incomplete", ()
 
     expect(result.problems).toEqual([expect.objectContaining({ code: "unmapped-account", message: expect.stringContaining("2900 Suspense") })]);
     expect("differences" in result).toBe(false);
+  });
+
+  it("refuses while opening balances are pending", async () => {
+    const f = await fixture("clean");
+
+    const result = await refusal(f, { prior: null });
+
+    expect(result.problems).toEqual([expect.objectContaining({ code: "opening-balances-pending" })]);
+  });
+
+  it("refuses when a required file is missing, naming the slot", async () => {
+    const f = await fixture("clean");
+
+    const result = await refusal(f, { files: { ...f.files, agedListing: undefined } });
+
+    expect(result.problems).toEqual([expect.objectContaining({ slot: "agedListing", code: "missing-file" })]);
+  });
+
+  it("refuses a file that does not fit its schedule template, naming the missing field", async () => {
+    const f = await fixture("clean");
+    const journals = [
+      editWorkbook(f.files.journals![0], (wb) => {
+        wb.Sheets["Journal lines"]["A1"].v = "Entry no.";
+      }),
+    ];
+
+    const result = await refusal(f, { files: { ...f.files, journals } });
+
+    expect(result.problems).toEqual([expect.objectContaining({ slot: "journals", code: "template", message: expect.stringContaining('"Entry number"') })]);
+  });
+
+  it("refuses a journal export that misses a month", async () => {
+    const f = await fixture("messy");
+    const journals = f.files.journals!.filter((j) => j.name !== "journals-2026-07.xlsx");
+
+    const result = await refusal(f, { files: { ...f.files, journals } });
+
+    expect(result.problems).toEqual([expect.objectContaining({ code: "journal-months", message: expect.stringContaining("2026-07") })]);
+  });
+
+  it("refuses a trade receivables account without its component", async () => {
+    const f = await fixture("clean");
+
+    const result = await refusal(f, { accountMap: { ...f.accountMap, "1150": { lineItem: "Trade receivables" } } });
+
+    expect(result.problems).toEqual([expect.objectContaining({ code: "missing-component", message: expect.stringContaining("1150") })]);
+  });
+});
+
+describe("examineEngagement: optional files", () => {
+  it("rebuilds the rollforwards from the journals alone when the client gives no line-item schedules or provision matrix", async () => {
+    const f = await fixture("clean");
+    const files = { ...f.files, arSchedule: undefined, revenueSchedule: undefined, provisionMatrix: undefined };
+
+    const result = await run(f, { files });
+
+    expect(result.outcome).toBe("statements-examined");
+    expect(result.statements.differences.map((d) => d.lineItem)).toEqual(["Revenue"]);
+    const gross = result.rollforwards.find((r) => r.title === "Gross trade receivables")!;
+    expect(gross).toMatchObject({ openingAudited: 26000, closingRebuilt: 43000, closingTb: 43000, closingSchedule: null, closingListing: 43000 });
+    expect(gross.rows.every((r) => r.schedule === null)).toBe(true);
+    expect(result.provisionMatrix).toBeNull();
+    expect(result.notes).toEqual([expect.stringContaining("no provision matrix")]);
+  });
+});
+
+describe("examineEngagement: journal-entry tests", () => {
+  it("flags a revenue entry posted in the last week as a judgement, without stopping the run", async () => {
+    const f = await fixture("clean");
+    const journals = [
+      editWorkbook(f.files.journals![0], (wb) => {
+        const ws = wb.Sheets["Journal lines"];
+        const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1 });
+        rows.forEach((r, i) => {
+          if (r[4] === "Cash sales 12/2026") ws[`B${i + 1}`].v = "2026-12-29";
+        });
+      }),
+    ];
+
+    const result = await run(f, { files: { ...f.files, journals } });
+
+    expect(result.outcome).toBe("statements-examined");
+    expect(result.judgementFlags).toEqual([expect.objectContaining({ kind: "journal-entry-test", lineItem: "Revenue", rank: "between" })]);
+  });
+});
+
+describe("examineEngagement: what the run publishes", () => {
+  it("reports coverage per statement line and lead schedules for the revenue line items", async () => {
+    const result = await run(await fixture("clean"));
+
+    expect(result.coverage.filter((c) => c.depth === "deep").map((c) => c.lineItem).sort()).toEqual(["Impairment losses on trade receivables", "Revenue", "Trade receivables"]);
+    expect(result.coverage.filter((c) => c.depth !== "deep").every((c) => c.depth === "shallow")).toBe(true);
+    expect(result.leadSchedules.find((l) => l.lineItem === "Trade receivables")!.accounts.map((a) => [a.account, a.component, a.priorYear])).toEqual([
+      ["1100", "gross", 26000],
+      ["1150", "loss-allowance", -1500],
+    ]);
+  });
+
+  it("publishes closing balances closed to retained earnings and the corrected statement figures as next year's prior", async () => {
+    const result = await run(await fixture("clean"));
+    const closing = result.closingBalances!;
+
+    expect(closing.yearEnd).toBe("2026-12-31");
+    expect(["4000", "5000", "6000", "6100"].filter((a) => a in closing.balances)).toEqual([]);
+    expect(Object.values(closing.balances).reduce((s, v) => s + v, 0)).toBeCloseTo(0, 2);
+    expect(closing.statements["Statement of profit or loss"].Revenue).toBe(353980);
+    expect(closing.statements["Statement of financial position"]["Cash and cash equivalents"]).toBe(closing.balances["1000"]);
+  });
+
+  it("publishes no closing balances from a stopped run", async () => {
+    const result = await run(await fixture("messy"));
+
+    expect(result.closingBalances).toBeNull();
+  });
+
+  it("is plain JSON", async () => {
+    const result = await run(await fixture("messy"));
+
+    expect(JSON.parse(JSON.stringify(result))).toEqual(result);
   });
 });
 

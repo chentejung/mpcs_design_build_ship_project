@@ -211,3 +211,18 @@ describe("last year's audited position", () => {
     expect(error?.code).toBe("42501");
   });
 });
+
+describe("who can prepare", () => {
+  let w: World;
+  beforeAll(async () => {
+    w = await world();
+  });
+
+  it("answers yes for the engagement's preparers and manager, no for anyone else", async () => {
+    const answers = await Promise.all(
+      [w.erin, w.alice, w.dan, w.carol].map(async (who) => (await who.client.rpc("can_prepare", { p_engagement_id: w.harbour2026 })).data),
+    );
+
+    expect(answers).toEqual([true, true, false, false]);
+  });
+});

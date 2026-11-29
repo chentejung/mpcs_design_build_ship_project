@@ -9,7 +9,6 @@
     "lint": "eslint",
     "test": "vitest run --project unit",
     "test:watch": "vitest",
-    "samples": "tsx scripts/generate-samples.ts",
     "test:db": "vitest run --project db",
     "seed:demo": "tsx scripts/seed-demo.ts"
   },

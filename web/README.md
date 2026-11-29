@@ -46,3 +46,7 @@ Creates the Demo Audit LLP firm:
 - **Bob** (`bob@demo.test`): manages Bayside Co only
 
 Each client has a completed FY2025 engagement and an open FY2026 engagement.
+
+## Command line (Claude Code skills)
+
+`npm run audit -- <command>` runs the engine over an engagement folder for the `audit-start` skill (ADR 0003): `scan`, `preview`, `run`, `status`, `adjust add|apply`, `fixtures` and `check`. The folder layout and the commands are described in `../.claude/skills/audit-start/`; the adapter is `src/lib/folder`. Paths are resolved from the directory you run npm in, so from the repo root use `npm run --silent --prefix web audit -- scan engagements/<folder>`.

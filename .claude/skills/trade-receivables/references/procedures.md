@@ -54,7 +54,7 @@ Indicators to search for in the journals and listing:
 
 Applies when the client measures the loss allowance with a provision matrix (IFRS 9.B5.5.35). If it uses another method, record which one and test it under § Valuation instead.
 
-**Re-performance**. These checks are arithmetic, and `audit-start/scripts/cycles/revenue.mjs` computes them (flag kinds in brackets); read their results from the run, never recompute them:
+**Re-performance**. These checks are arithmetic, and the engine (`web/src/lib/engine/revenueCycle.ts`) computes them (flag kinds in brackets); read their results from the run, never recompute them:
 
 | Check | Computation |
 |---|---|

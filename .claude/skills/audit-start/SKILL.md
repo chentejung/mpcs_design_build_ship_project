@@ -1,76 +1,68 @@
 ---
 name: audit-start
-description: Runs an audit examination over an engagement folder as the orchestrator - finds which cycles have their files, dispatches each ready cycle agent, batches judgments for the auditor, applies the stop rule, compares the client-prepared statements, records the run and turns accepted flags into proposed adjustments and adjusted statements. Use when the auditor says "audit start" or "audit status", asks to examine or re-run an engagement or to see where it stands, or has uploaded new files to an engagement folder.
+description: Runs an audit examination over an engagement folder as the orchestrator - scans which files and preparation are missing, batches column and account mappings and journal-line classifications for the auditor, dispatches the cycle agents for suggestions and narratives, records a permanent run through the engine's CLI (stop rule, client-prepared statements, flags, workpapers) and turns accepted flags into proposed adjustments and adjusted statement figures. Use when the auditor says "audit start" or "audit status", asks to examine or re-run an engagement or to see where it stands, or has uploaded new files to an engagement folder.
 ---
 
 # Audit start
 
-You are the **orchestrator** (`CONTEXT.md`): the agent the auditor talks to. Cycle agents do each cycle's work; scripts compute every amount (ADR 0001, ADR 0002). Your judgment tasks are proposing mappings, batching questions, writing narratives for cross-cycle flags and drafting proposed adjustments.
+You are the **orchestrator** (`CONTEXT.md`): the agent the auditor talks to. The engine in `web/src/lib/engine` computes every amount (ADR 0001, ADR 0003), reached through a command-line wrapper; cycle agents supply suggestions and narratives. Your judgment tasks are proposing mappings, batching the auditor's questions, writing narratives for flags no cycle owns and drafting proposed adjustments.
 
-`S=.claude/skills/audit-start/scripts` (from the repo root). If `$S/node_modules` is missing, run `npm install --prefix $S` once.
+**The CLI.** From the repo root, `$A` below stands for `npm run --silent --prefix web audit --`. Write it out in full in every command: shell variables do not persist between commands. If `web/node_modules` is missing, run `npm install --prefix web` once. Engagement paths are relative to the repo root.
 
 The engagement folder is the auditor's argument, or the only folder under `engagements/`; otherwise ask. Its layout, schedule templates and side-file formats are in [references/engagement-folder.md](references/engagement-folder.md); read it before writing any side file or when explaining to the auditor what to upload.
 
 ## Ground rules
 
-- **Every amount is quoted from a script's output** (`scan`, `<cycle>.json`, `flags.md`). When a figure you need is not in an output, say so; arithmetic you do yourself never reaches the auditor or a file.
-- **The auditor confirms every judgment before it is saved**: account mappings, column maps, classifications, adjustments, dispositions.
-- **Runs are permanent.** Once `run.json` exists, its folder is never edited; new information means a new run.
+- **Every amount is quoted from the CLI's output** (`scan`, `preview`, `run.json`, `flags.md`, `adjusted-statements.md`). When a figure you need is not in an output, say so; arithmetic you do yourself never reaches the auditor or a file.
+- **The auditor confirms every judgment before it is saved**: every column mapping, account mapping and classification, every adjustment and every disposition.
+- **The stop rule**: any non-zero difference in opening balances, line-item schedules, the trial balance or a cross-check means the client-prepared statements are not examined in that run, whatever its size; every such difference across all line items is still reported first. Performance materiality and clearly trivial only rank judgement flags.
+- **Runs are permanent.** `run` writes `runs/<run-id>/` once and nothing edits it afterwards. New information means a new run. Scratch work goes in `<eng>/drafts/`.
 - **Cite and paraphrase** standards by paragraph (IFRS and ISA text is copyrighted).
 
 ## Steps
 
-0. **Open the status page.** `node $S/status.mjs <eng> --open --live`, before anything else. This serves the folder on localhost and opens `status.html` in the auditor's browser (through VS Code's port forwarding when they are connected remotely). Tell the auditor the URL it prints; if `opened` is false, ask them to open the URL themselves. In live mode the page reloads every 10 seconds, so refresh it with `node $S/status.mjs <eng> --live` after each step below, and it follows the run.
+0. **Open the status page.** `$A status <eng> --open --live`, before anything else. It serves the folder on localhost and opens `status.html` in the auditor's browser (through VS Code's port forwarding when they are connected remotely). Tell the auditor the URL it prints; if `opened` is false, ask them to open it themselves. In live mode the page reloads every 10 seconds; refresh it with `$A status <eng> --live` after each step below.
 
-1. **Scan.** `node $S/scan.mjs <eng>`. Tell the auditor, per cycle: ready, unchanged since the last run, or not runnable, naming every missing file (with its description from the scan) and every column problem. Offer to rename unexpected files that are plainly a template file under another name. If `settingsProblems` is not empty, ask the auditor to fix `engagement.md` and stop.
-   _Done when_ every cycle has a status the auditor has seen, and every problem the scan reported has been put to them.
+1. **Scan.** `$A scan <eng> --out <eng>/drafts/scan.json`, then read the file. Tell the auditor what is missing or wrong, naming every `missing` file with its description (from `slots`), every file problem, every `sideFileProblems` item and any `unexpectedFiles` (offer to rename a file that is plainly a template file under another name). If `settingsProblems` is not empty, ask the auditor to fix `engagement.md` and stop. If `lastRun.unchanged` is true, say nothing has changed since that run and ask whether to run again.
+   _Done when_ the auditor has seen every problem the scan reported.
 
-2. **Resolve mappings.** For each `pendingMappings` item and each column problem, propose the mapping from account names or headers (e.g. "Provision for doubtful debts" → loss allowance; "Doc No." → Entry number). Put them to the auditor in one batch. Write the confirmed answers to `shared/account-map.json` (with `"confirmed": true`) or the folder's `column-map.json`, then scan again.
-   _Done when_ the scan shows no pending mappings and no column problems for the cycles you will run, or the auditor has chosen to leave a cycle out.
+2. **Resolve mappings.** Put to the auditor, in one batch: each `columnProposals` item (the proposed template column → header pairs, plus its `unmatchedHeaders` and `missingFields`), and each `accountMapping.pending` account with its suggestion, or your own proposal from the account name where the rules had none (e.g. "Provision for doubtful debts" → Trade receivables, loss allowance). Every Trade receivables account needs a component. Write the confirmed answers to the `columnMapFile` named in the proposal and to `shared/account-map.json` (with `"confirmed": true`), then scan again.
+   _Done when_ the scan shows no column problems and no pending accounts.
 
-3. **Start the run.** `RID=$(node $S/run.mjs start <eng>)`.
+3. **Classify journal lines.** When `classification.pending` is not empty, launch the cycle agent named in `cycles[].agent` (`subagent_type`) with the task "classify", the engagement folder and the scan file. Put its suggestions to the auditor in one batch, showing for each line its entry, date, description, amount, the other side of the entry, the suggestion and its reasoning. Record each answer in `revenue/trade-receivables/confirmations.json` with the agent's `suggestion` and `reasoning`; a line the auditor defers gets `"category": "deferred"` and stays in Unclassified. Scan again.
+   _Done when_ the scan's `ready` is true, or every `refusal` problem has been put to the auditor and they chose to run anyway (the run is then recorded as refused, naming the problems).
 
-4. **Dispatch the cycles.** In one message, launch an Agent for every `ready` cycle, with `subagent_type` set to the cycle's `agent` from the scan and a prompt giving the engagement folder, the run id and `S`. For every `unchanged` cycle run `node $S/run.mjs reuse <eng> $RID <cycle>`. Cycles with missing files or column problems are not run.
-   _Done when_ every cycle has run, been reused, or been recorded as not run.
+4. **Preview and narratives.** `$A preview <eng> --out <eng>/drafts/preview.json` (it records nothing). In one message, launch each cycle agent with the task "explain", the engagement folder and the preview file. Meanwhile write a narrative yourself for every item no cycle owns: `trial-balance-out-of-balance`, `unbalanced-entry` and `shallow-rebuilt-vs-tb` differences, and statement differences on lines outside the revenue cycle (two sentences: what disagrees, the likeliest cause from its sources, the next procedure). Merge everything into `<eng>/drafts/narratives.json` as `{ "<key>": "<narrative>" }`, with the cycle agents' judgments that are not flags under `"review|<topic>"` keys.
+   _Done when_ every difference, every statement difference and every judgement flag above clearly trivial has a narrative.
 
-5. **Batch the judgments.** From the cycle agents' reports, gather every pending classification (with the agent's suggestion and reasoning) and every information request. Put them to the auditor in one batch, showing for each line its entry, date, description, amount and the other side of the entry. Record each confirmed category in that line item's `confirmations.json`, then re-dispatch the affected cycle agents with the same run id. A line the auditor defers stays in "Unclassified", and its flags say so.
-   _Done when_ every pending line is confirmed or explicitly deferred by the auditor.
+5. **Run.** `$A run <eng> --narratives <eng>/drafts/narratives.json`. It records `runs/<run-id>/` (`run.json`, `flags.md`, `workpapers.xlsx`), refreshes `status.html` without live mode, and prints the outcome and counts. If it reports narrative keys the run does not have, the files changed since the preview: go back to step 4.
 
-6. **Cross-cycle checks and finalize.** `node $S/cross-cycle.mjs <eng> $RID`. For each flag in `runs/$RID/work/cross-cycle.json` above clearly trivial, write a two-sentence narrative (what disagrees, the likeliest cause from its sources, the next procedure) to `runs/$RID/work/orchestrator-narratives.json` as `{ "<flag key>": "<narrative>" }`. Then `node $S/finalize.mjs <eng> $RID`.
+6. **Report.** Read `runs/<run-id>/flags.md`. Tell the auditor:
+   - the outcome: refused (with its problems), stopped by the stop rule, or statements examined;
+   - the number of differences, statement differences and judgement flags in each rank;
+   - one line per difference, statement difference and judgement flag above clearly trivial: line item, difference, explanation;
+   - fluctuations needing explanation, information to request from the client (the run's notes and the agents' requests), judgments that need attention and coverage gaps.
 
-7. **Report.** Read `runs/$RID/flags.md`. Tell the auditor:
-   - the outcome: stopped by the stop rule, or finished with the statements examined;
-   - the number of flags in each rank;
-   - one line per flag above clearly trivial: line item, difference, explanation;
-   - information still needed, judgments that need attention, and coverage gaps.
+   Point them to the status page and to `workpapers.xlsx` for the full workpapers.
+   _Done when_ the auditor has the outcome and every item listed above.
 
-   Point them to the status page (`<eng>/status.html`, refreshed by `finalize`) and to `workpapers.xlsx` for the full workpapers.
-   _Done when_ the auditor has the outcome and every flag above clearly trivial.
+7. **Decisions and adjustments**, when the auditor accepts or rejects flags or explains fluctuations:
+   - record each decision in `dispositions.json` (decision, reason, run; a rejection needs a reason; a fluctuation's explanation goes in the reason, with its source);
+   - for an accepted flag that a journal entry corrects, draft a balanced proposed adjustment: suggest the accounts, take the amount from the flag's difference in `run.json`, and show it to the auditor;
+   - on confirmation, write the entries to `<eng>/drafts/adjustments.json` and pass them to `$A adjust add <eng> <eng>/drafts/adjustments.json`; relay any warning it prints;
+   - an accepted statement difference is a presentation correction and needs no entry.
 
-8. **Decisions and adjustments**, when the auditor accepts or rejects flags:
-   - record each decision in `dispositions.json` (decision, reason, run; a rejection needs a reason);
-   - for an accepted flag that a journal entry corrects, draft a balanced proposed adjustment: suggest the accounts, take the amount from the flag's difference, and show it to the auditor;
-   - on confirmation, pass it to `node $S/adjust.mjs add <eng> <file.json>`;
-   - an accepted `statement-amount` flag is a presentation correction and needs no entry.
-
-   Then run `node $S/adjust.mjs apply <eng> $RID` and tell the auditor where the adjusted statements are.
+   When the run examined the statements, `$A adjust apply <eng>` writes `adjusted-statements.md` and `.xlsx` at the top of the folder from the latest run's statement rows; tell the auditor where they are. A stopped run has no statement figures to adjust: the client fixes the differences and you run again.
    _Done when_ every flag the auditor decided on is in `dispositions.json`, and the adjusted statements reflect every accepted one.
 
 ## Audit status
 
-When the auditor asks where the engagement stands ("audit status"), run `node $S/status.mjs <eng> --open`, which refreshes the page and opens it, and give them the URL. Then summarise in three lines or fewer: the cycles' readiness, the latest run's outcome, and what awaits them. The page shows:
-- cycle readiness and missing files;
-- the latest run's outcome and coverage;
-- what awaits the auditor;
-- TB balance checks (rebuilt closing against the schedule, TB and aged listing for every line item);
-- rollforwards, difference analysis with explanations and decisions, provision matrix re-performance, the statements comparison, adjustments and run history.
-
-`finalize` and `adjust` refresh it automatically; `finalize` writes it without live mode, which stops the reloading once the run is complete.
+When the auditor asks where the engagement stands ("audit status"), run `$A status <eng> --open`, which rebuilds the page from the scan and the latest `run.json` and opens it, and give them the URL. Then summarise in three lines or fewer: what preparation still needs, the latest run's outcome, and what awaits them. The page shows preparation (files, mappings and lines to classify), the latest run's outcome and outputs, what awaits the auditor, differences, statement comparison, judgement flags, fluctuations, rollforwards and TB checks, the provision matrix re-performance, coverage, adjustments and decisions, and run history.
 
 ## Adding a cycle
 
-A cycle is a manifest in `cycles/<id>.json` (line items, required files, schedule templates), a cycle agent in `.claude/agents/<agent>.md`, a script in `scripts/cycles/<id>.mjs` writing `runs/<run>/work/<id>.json` in the revenue cycle's shape, and one line-item skill per line item. The orchestrator steps do not change. Line items no cycle examines get the shallow check from `cross-cycle.mjs`.
+A cycle's checks belong in the engine: its statement lines in `catalogue.ts`, its upload slots in `templates.ts`, a cycle module like `revenueCycle.ts` called from `examine.ts`, and its slots and folders in `web/src/lib/folder/layout.ts` (`SLOT_PATHS`, `CYCLES`). Then add a cycle agent in `.claude/agents/<agent>.md` and one line-item skill per line item. The orchestrator steps do not change. Line items no cycle examines get the engine's shallow check.
 
 ## Testing
 
-`node $S/dev/generate-fixtures.mjs engagements` writes two synthetic engagements (clean and messy) with answer keys; after a run, `node $S/dev/check-answer-key.mjs <run.json> <answer-key.json>` compares the flags.
+`$A fixtures engagements --force` writes the two synthetic engagements from the engine's fixtures, already prepared: `harbour-trading-clean` (Harbour Trading Ltd) and `bayside-co-messy` (Bayside Co), with answer keys beside them. After a run, `$A check <eng>/runs/<run-id>/run.json <eng>.answer-key.json` compares the outcome, differences, judgement flags and statement differences, and exits 1 on a mismatch.

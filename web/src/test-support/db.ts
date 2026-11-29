@@ -58,3 +58,51 @@ export const defaultSettings = {
   fluctuation_percent: 10,
   fluctuation_amount: 10000,
 };
+
+/** Opens an engagement as the firm admin and adds the team. */
+export async function openEngagement(
+  admin: Auditor,
+  clientId: string,
+  year: number,
+  manager: Auditor,
+  team: { who: Auditor; role: "preparer" | "reviewer" }[] = [],
+): Promise<string> {
+  const { data, error } = await admin.client.rpc("open_engagement", {
+    p_client_id: clientId,
+    p_reporting_year: year,
+    p_manager_id: manager.id,
+    p_settings: { ...defaultSettings, period_start: `${year}-01-01`, year_end: `${year}-12-31` },
+  });
+  if (error) throw error;
+  for (const m of team) {
+    const { error: e } = await manager.client.from("engagement_members").insert({ engagement_id: data, user_id: m.who.id, role: m.role });
+    if (e) throw e;
+  }
+  return data;
+}
+
+/**
+ * One firm with two clients. Harbour: FY2025 (Alice manages, Bob prepares) and FY2026 (Alice manages,
+ * Erin prepares; Erin wasn't on FY2025). Bayside FY2026: Dan manages. Carol is the firm admin.
+ */
+export async function world() {
+  const firmId = await firm();
+  const [carol, alice, bob, dan, erin] = await Promise.all([
+    auditor(firmId, "Carol", { firmAdmin: true }),
+    auditor(firmId, "Alice"),
+    auditor(firmId, "Bob"),
+    auditor(firmId, "Dan"),
+    auditor(firmId, "Erin"),
+  ]);
+  const client = async (name: string) => {
+    const { data, error } = await carol.client.from("clients").insert({ firm_id: firmId, name }).select("id").single();
+    if (error) throw error;
+    return data.id as string;
+  };
+  const harbour = await client("Harbour Trading Ltd");
+  const bayside = await client("Bayside Co");
+  const harbour2025 = await openEngagement(carol, harbour, 2025, alice, [{ who: bob, role: "preparer" }]);
+  const harbour2026 = await openEngagement(carol, harbour, 2026, alice, [{ who: erin, role: "preparer" }]);
+  const bayside2026 = await openEngagement(carol, bayside, 2026, dan);
+  return { firmId, carol, alice, bob, dan, erin, harbour, bayside, harbour2025, harbour2026, bayside2026 };
+}

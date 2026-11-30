@@ -47,6 +47,38 @@ export async function latestFileVersions(db: SupabaseClient, engagementId: strin
   return latest;
 }
 
+/** Every version of one slot, oldest first (for additional resources, which accumulate). */
+export async function slotVersions(db: SupabaseClient, engagementId: string, slot: SlotId): Promise<FileVersion[]> {
+  const { data, error } = await db
+    .from("file_versions")
+    .select("id, slot, version, files, uploaded_by, uploaded_at")
+    .eq("engagement_id", engagementId)
+    .eq("slot", slot)
+    .order("version", { ascending: true });
+  fail(error);
+  return (data ?? []) as FileVersion[];
+}
+
+/** Preparation steps the auditor confirms. */
+export type ConfirmableStep = "columns" | "accounts" | "classification";
+export const CONFIRMABLE_STEPS: ConfirmableStep[] = ["columns", "accounts", "classification"];
+
+export type StepConfirmation = { step: ConfirmableStep; basis: string[]; confirmed_by: string; confirmed_at: string };
+
+export async function loadConfirmations(db: SupabaseClient, engagementId: string): Promise<Partial<Record<ConfirmableStep, StepConfirmation>>> {
+  const { data, error } = await db.from("step_confirmations").select("step, basis, confirmed_by, confirmed_at").eq("engagement_id", engagementId);
+  fail(error);
+  const out: Partial<Record<ConfirmableStep, StepConfirmation>> = {};
+  for (const r of (data ?? []) as StepConfirmation[]) out[r.step] = r;
+  return out;
+}
+
+/** Records the auditor's confirmation of a step against the given file versions; who and when are stamped by the database. */
+export async function confirmStep(db: SupabaseClient, engagementId: string, step: ConfirmableStep, basis: string[]) {
+  const { error } = await db.from("step_confirmations").upsert({ engagement_id: engagementId, step, basis: [...basis].sort() });
+  fail(error);
+}
+
 export async function downloadVersion(db: SupabaseClient, v: FileVersion): Promise<UploadedFile[]> {
   return Promise.all(
     v.files.map(async (f) => {

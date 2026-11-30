@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { addMember, completeEngagement, removeMember, updateSettings, type ActionState } from "./actions";
 import { buttonClass, inputClass, LabeledInput, Notice, secondaryButtonClass } from "@/app/components/ui";
 import type { Engagement } from "@/lib/platform/engagements";
+import { english } from "@/app/components/forms";
 
 function Result({ state }: { state: ActionState }) {
   if (!state) return null;
@@ -65,7 +66,7 @@ export function TeamPanel({ engagement, people, editable }: { engagement: Engage
             <span>
               {m.full_name} · {m.employee_id}
             </span>
-            <span className="flex items-center gap-3 text-slate-600">
+            <span className="flex items-center gap-3 text-slate-700">
               {roleLabel[m.role]}
               {editable && m.role !== "manager" && (
                 <button type="button" className={secondaryButtonClass} onClick={() => removeMember(engagement.id, m.user_id)}>
@@ -80,7 +81,7 @@ export function TeamPanel({ engagement, people, editable }: { engagement: Engage
         <form action={action} className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium">Add to the team</span>
-            <select name="user_id" required className={inputClass}>
+            <select {...english} name="user_id" required className={inputClass}>
               {candidates.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.full_name}
@@ -102,20 +103,31 @@ export function TeamPanel({ engagement, people, editable }: { engagement: Engage
   );
 }
 
+/** Two steps, in the page (the browser's own confirm dialog follows its language). */
 export function CompleteButton({ id }: { id: string }) {
   const [state, action, pending] = useActionState(completeEngagement.bind(null, id), null);
+  const [asking, setAsking] = useState(false);
+  if (!asking)
+    return (
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className={buttonClass} onClick={() => setAsking(true)}>
+          Complete engagement…
+        </button>
+        <Result state={state} />
+      </div>
+    );
   return (
-    <form
-      action={action}
-      onSubmit={(e) => {
-        if (!confirm("Complete the engagement? It becomes read-only for everyone, and its closing balances become next year's opening balances.")) e.preventDefault();
-      }}
-      className="flex items-center gap-3"
-    >
-      <button className={buttonClass} disabled={pending}>
-        Complete engagement
-      </button>
-      <Result state={state} />
+    <form action={action} className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-3">
+      <p className="text-sm text-amber-950">Complete the engagement? It becomes read-only for everyone, and its closing balances become next year&apos;s opening balances. This can&apos;t be undone.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <button className={buttonClass} disabled={pending}>
+          {pending ? "Completing…" : "Yes, complete the engagement"}
+        </button>
+        <button type="button" className={secondaryButtonClass} disabled={pending} onClick={() => setAsking(false)}>
+          Cancel
+        </button>
+        <Result state={state} />
+      </div>
     </form>
   );
 }

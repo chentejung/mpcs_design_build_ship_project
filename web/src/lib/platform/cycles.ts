@@ -1,4 +1,6 @@
 import {
+  CYCLES,
+  STATEMENTS_TEMPLATE,
   statementLines,
   type ClassifiedLine,
   type CoverageEntry,
@@ -13,34 +15,16 @@ import {
 } from "@/lib/engine";
 
 /**
- * The cycles the pages group files and results by, and the statements template the client's
- * statements are compared against.
- *
- * TODO(engine CYCLES / STATEMENTS_TEMPLATE): once `@/lib/engine` exports them, replace the two
- * marked lines below with
- *   const SOURCE_CYCLES: { name: string; deep: boolean }[] = CYCLES;
- *   export const STATEMENTS_TEMPLATE_INFO: StatementsTemplateInfo = STATEMENTS_TEMPLATE;
- * (importing `CYCLES` and `STATEMENTS_TEMPLATE` from "@/lib/engine") and delete `derivedCycles`
- * and `DEEP_CYCLES`. Nothing else in the app reads cycles or the template from anywhere else.
+ * The cycles the pages group files and results by, in the engine's presentation order, and the
+ * firm-configured statements template the client's statements are compared against (ADR 0004).
  */
 
 export type Cycle = { name: string; deep: boolean; slug: string };
 export type StatementsTemplateInfo = { name: string; version: string; basis: string };
 
-/** Cycles examined in depth today; every other cycle gets the trial balance and fluctuation checks. */
-const DEEP_CYCLES = new Set(["Revenue cycle"]);
+const SOURCE_CYCLES: { name: string; deep: boolean }[] = CYCLES;
 
-/** Cycles in the order their statement lines first appear, deep cycles first. */
-function derivedCycles(): { name: string; deep: boolean }[] {
-  const names = [...new Set(statementLines().map((l) => l.cycle))];
-  const all = names.map((name) => ({ name, deep: DEEP_CYCLES.has(name) }));
-  return [...all.filter((c) => c.deep), ...all.filter((c) => !c.deep)];
-}
-
-const SOURCE_CYCLES: { name: string; deep: boolean }[] = derivedCycles(); // TODO(engine CYCLES): = CYCLES
-
-/** Placeholder until the engine publishes the template it compares against. */
-export const STATEMENTS_TEMPLATE_INFO: StatementsTemplateInfo = { name: "IFRS single-entity financial statements", version: "2026.1", basis: "IFRS" }; // TODO(engine STATEMENTS_TEMPLATE): = STATEMENTS_TEMPLATE
+export const STATEMENTS_TEMPLATE_INFO: StatementsTemplateInfo = STATEMENTS_TEMPLATE;
 
 export const slugOf = (name: string) =>
   name

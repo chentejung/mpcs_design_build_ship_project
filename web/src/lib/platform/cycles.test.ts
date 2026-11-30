@@ -29,11 +29,20 @@ describe("grouping a run's results by cycle", () => {
     const counted = cycles.reduce((n, c) => n + c.differences.length, 0) + engagementWide.differences.length;
     expect(counted).toBe(result.differences.length);
     expect(cycles.reduce((n, c) => n + c.judgementFlags.length, 0) + engagementWide.judgementFlags.length).toBe(result.judgementFlags.length);
-    expect(revenue.lineItems).toEqual(expect.arrayContaining(["Trade receivables", "Revenue", "Impairment losses on trade receivables"]));
+    expect(revenue.lineItems).toEqual(expect.arrayContaining(["Trade receivables", "Revenue", "Impairment loss on trade receivables"]));
     expect(revenue.rollforwards.length).toBeGreaterThan(0);
     expect(revenue.classifications).toEqual(result.classifications);
     expect(cycles.filter((c) => !c.cycle.deep).every((c) => c.classifications.length === 0 && c.provisionMatrix === null)).toBe(true);
     expect(cycles.flatMap((c) => c.fluctuations)).toHaveLength(result.fluctuations.length);
+  });
+
+  it("puts the messy client's late accrual in the cycles of the two lines it hit", async () => {
+    const result = await run(await fixture("messy"));
+    const { cycles } = groupByCycle(result);
+    const lineItemsWithDifferences = (name: string) => cycles.find((c) => c.cycle.name === name)!.differences.map((d) => d.lineItem);
+
+    expect(lineItemsWithDifferences("Purchases and payables cycle")).toContain("Trade and other payables");
+    expect(lineItemsWithDifferences("Overheads cycle")).toContain("Administrative expenses");
   });
 
   it("gives the other cycles their trial balance checks", async () => {

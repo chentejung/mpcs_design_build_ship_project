@@ -7,5 +7,6 @@ export type { AdjustedRow, AdjustmentLine } from "./adjustments";
 export { checkFile, listUnclassifiedLines, matchColumns, statementLines, suggestAccountMapping } from "./preparation";
 export type { AccountSuggestion, ColumnMatch, UnclassifiedLine } from "./preparation";
 export { SLOT_TEMPLATES, RUN_SLOTS } from "./templates";
+export { CYCLES, STATEMENTS_TEMPLATE, STATEMENT_TITLES } from "./catalogue";
 export type { SlotTemplate, SheetTemplate } from "./templates";
 export * from "./types";

@@ -1,13 +1,14 @@
 // The engine: one pure function from an engagement's files, settings, opening balances and confirmed
 // preparation to a run result. It never touches storage, a database, the filesystem or a model.
-import { accountSets, balanceOf, tbBalances } from "./accounts";
-import { DEEP_LINE_ITEMS, lineByName, lineFigure, PL, RETAINED_EARNINGS, STATEMENT_LINES, type RebuildContext } from "./catalogue";
+import { accountSets, balanceOf, closeYear, tbBalances } from "./accounts";
+import { analyseCashFlows } from "./cashFlows";
+import { CASH, DEEP_LINE_ITEMS, lineByName, lineFigure, RETAINED_EARNINGS, SCF, STATEMENT_LINES, type RebuildContext } from "./catalogue";
 import { Findings } from "./findings";
 import { groupByEntry } from "./ledger";
 import { accountMapProblems, loadFiles, settingsProblems } from "./load";
 import { round2, sum } from "./money";
 import { classifyLines, examineRevenueCycle } from "./revenueCycle";
-import { compareStatements } from "./statementsComparison";
+import { compareStatements, rebuildStatements } from "./statementsComparison";
 import type {
   CoverageEntry,
   EngagementInput,
@@ -124,13 +125,11 @@ export async function examineEngagement(input: EngagementInput): Promise<RunResu
   // Rebuilt statements and, when nothing differs, the client-prepared statements
   // -------------------------------------------------------------------------
   const lineBalance = (balances: Record<string, number>) => (name: string) => balanceOf(balances, sets.of(name));
+  const entries = [...groupByEntry(data.journals).values()].map((ls) => ls.map((l) => ({ line: sets.lineOf(l.account) ?? "", amount: l.amount })));
   const ctx: RebuildContext = {
     closing: lineBalance(tb),
     opening: lineBalance(opening),
-    posted: (name) => {
-      const ls = data.journals.filter((l) => sets.of(name).has(l.account));
-      return { debits: sum(ls.filter((l) => l.amount > 0).map((l) => l.amount)), credits: round2(-sum(ls.filter((l) => l.amount < 0).map((l) => l.amount))) };
-    },
+    flows: analyseCashFlows(entries, (name) => lineByName(name)?.flow ?? null),
   };
   const comparison = compareStatements({ presented: data.statements, ctx, audited: prior!.statements, unit: settings.presentationUnit, file: input.files.clientStatements!.name });
   const statements: StatementsComparison = stopped
@@ -141,8 +140,17 @@ export async function examineEngagement(input: EngagementInput): Promise<RunResu
         rows: [],
         differences: [],
         unrecognisedCaptions: [],
+        template: comparison.template,
       }
-    : { examined: true, reason: null, presentationUnit: comparison.presentationUnit, rows: comparison.rows, differences: comparison.differences, unrecognisedCaptions: comparison.unrecognisedCaptions };
+    : {
+        examined: true,
+        reason: null,
+        presentationUnit: comparison.presentationUnit,
+        rows: comparison.rows,
+        differences: comparison.differences,
+        unrecognisedCaptions: comparison.unrecognisedCaptions,
+        template: comparison.template,
+      };
 
   // -------------------------------------------------------------------------
   // Fluctuations against last year's audited figures (never a difference)
@@ -188,18 +196,19 @@ export async function examineEngagement(input: EngagementInput): Promise<RunResu
   // What a completed engagement publishes as next year's prior
   // -------------------------------------------------------------------------
   const notes = [...cycle.notes];
+  // The rebuilt statement of cash flows reconciles to cash unless a non-cash entry has no caption.
+  const unrounded = rebuildStatements(ctx, null);
+  const unreconciled = round2(unrounded[SCF]["Cash and cash equivalents at 31 December"] - ctx.closing(CASH));
+  if (unreconciled !== 0) {
+    notes.push(
+      `The rebuilt statement of cash flows does not reconcile to cash and cash equivalents by ${unreconciled}: some non-cash journal entries move operating amounts against lines the template has no cash flow caption for, so the rebuilt cash flow figures are an expectation only.`,
+    );
+  }
   let closingBalances: PriorYear | null = null;
   if (!stopped) {
-    const reAccount = [...sets.of(RETAINED_EARNINGS)].sort()[0];
-    if (reAccount) {
-      const profitAccounts = new Set(STATEMENT_LINES.filter((l) => l.statement === PL).flatMap((l) => [...sets.of(l.name)]));
-      const balances: Record<string, number> = {};
-      for (const [a, v] of Object.entries(tb)) if (!profitAccounts.has(a) && v !== 0) balances[a] = v;
-      balances[reAccount] = round2((tb[reAccount] ?? 0) + sum([...profitAccounts].map((a) => tb[a] ?? 0)));
-      closingBalances = { yearEnd: settings.yearEnd, balances, trialBalance: { ...tb }, statements: comparison.rebuilt };
-    } else {
-      notes.push(`No account is mapped to ${lineByName(RETAINED_EARNINGS)!.name}, so the closing balances cannot be closed for next year.`);
-    }
+    const balances = closeYear(tb, sets, names);
+    if (balances) closingBalances = { yearEnd: settings.yearEnd, balances, trialBalance: { ...tb }, statements: comparison.rebuilt };
+    else notes.push(`No account is mapped to ${RETAINED_EARNINGS}, so the closing balances cannot be closed for next year.`);
   }
   if (statements.unrecognisedCaptions.length) {
     notes.push(`Captions on the client's statements that are not in the template were not examined: ${statements.unrecognisedCaptions.map((c) => `${c.statement}: ${c.caption}`).join("; ")}.`);

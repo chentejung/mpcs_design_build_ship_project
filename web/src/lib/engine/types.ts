@@ -51,7 +51,7 @@ export type StatementName =
   | "Statement of changes in equity"
   | "Statement of cash flows";
 
-/** Figures by statement and caption, in currency units (not the presentation unit). */
+/** Figures by statement and caption key (StatementRow.caption), in currency units (not the presentation unit). */
 export type StatementFigures = Record<StatementName, Record<string, number>>;
 
 /**
@@ -236,7 +236,14 @@ export type StatementDifference = {
 
 export type StatementRow = {
   statement: StatementName;
+  /** Unique within the statement (the template's key), e.g. "Loans and borrowings (current)". */
   caption: string;
+  /** The caption as presented on the face, e.g. "Loans and borrowings". */
+  label: string;
+  /** The section the caption sits under (e.g. "Current liabilities"), or null. */
+  section: string | null;
+  /** Statement of changes in equity: the equity column ("Share capital", "Retained earnings"); null for the total column and other statements. */
+  column: string | null;
   kind: "line" | "total";
   /** In currency units (presented figure × presentation unit). */
   presented: number | null;
@@ -255,6 +262,8 @@ export type StatementsComparison = {
   differences: StatementDifference[];
   /** Captions on the client's statements that are not part of the template. */
   unrecognisedCaptions: { statement: StatementName; caption: string }[];
+  /** The statements template the figures were compared against (name and version). */
+  template?: { name: string; version: string };
 };
 
 export type ProvisionMatrixReperformance = {

@@ -121,6 +121,9 @@ Numbers quoted in the notes and wording checks against the client template come 
   - Bob can't see Harbour at all.
   - Harbour passes the stop rule, and the statements comparison finds the transposed Revenue figure (−18,000).
   - Bayside stops and lists every difference.
+- Say during the demo:
+  - Accounts exist only by invitation. The demo cast was created directly by the seed script, so no emails are sent today.
+  - Invitation and password-reset emails aren't live yet: Supabase needs our own email sender (custom SMTP) before it lets us use the branded templates in `web/supabase/templates`. That comes after Dec 1.
 
 ## Evaluation
 - The answer-key checks for the clean and messy engagements run in `vitest` against the engine: the right flags, no false flags, and the stop rule firing exactly when it should under exact match.

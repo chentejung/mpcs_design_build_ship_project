@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { auditor, defaultSettings, firm, type Auditor } from "@/test-support/db";
+import { auditor, defaultSettings, firm, serviceClient, type Auditor } from "@/test-support/db";
 
 describe("engagement access", () => {
   let carol: Auditor, alice: Auditor, bob: Auditor;
@@ -191,13 +191,46 @@ describe("completing an engagement", () => {
     await alice.client.from("engagement_members").insert({ engagement_id: engagement, user_id: bob.id, role: "preparer" });
   });
 
+  /** Runs are written by the server after it runs the engine; arranged here the same way. */
+  async function arrangeRun(outcome: "stopped" | "statements-examined", closingBalances: object | null) {
+    const { error } = await serviceClient().from("runs").insert({
+      engagement_id: engagement,
+      started_by: bob.id,
+      file_version_ids: [],
+      settings: {},
+      preparation: {},
+      outcome,
+      result: { closingBalances },
+    });
+    if (error) throw error;
+  }
+
   it("doesn't let a preparer complete the engagement", async () => {
     const { error } = await bob.client.rpc("complete_engagement", { p_engagement_id: engagement });
 
     expect(error?.code).toBe("42501");
   });
 
+  it("refuses to complete an engagement that has never been run, leaving it open", async () => {
+    const { error } = await alice.client.rpc("complete_engagement", { p_engagement_id: engagement });
+    const { data } = await alice.client.from("engagements").select("status").eq("id", engagement).single();
+
+    expect(error?.code).toBe("22023");
+    expect(error?.message).toMatch(/no closing balances/);
+    expect(data!.status).toBe("open");
+  });
+
+  it("refuses to complete when the latest run stopped, so it has no closing balances", async () => {
+    await arrangeRun("stopped", null);
+    const { error } = await alice.client.rpc("complete_engagement", { p_engagement_id: engagement });
+    const { data } = await alice.client.from("engagements").select("status").eq("id", engagement).single();
+
+    expect(error?.code).toBe("22023");
+    expect(data!.status).toBe("open");
+  });
+
   it("lets the manager complete it, after which nobody can change its settings or team", async () => {
+    await arrangeRun("statements-examined", { accounts: { "1100": 98000 } });
     const completed = await alice.client.rpc("complete_engagement", { p_engagement_id: engagement });
     await alice.client.from("engagements").update({ performance_materiality: 1 }).eq("id", engagement);
     await alice.client.from("engagement_members").insert({ engagement_id: engagement, user_id: dan.id, role: "reviewer" });

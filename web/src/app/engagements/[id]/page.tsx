@@ -22,7 +22,7 @@ export default async function Setup({ params }: PageProps<"/engagements/[id]">) 
       </Card>
       {editable && (
         <Card title="Complete the engagement">
-          <p className="mb-3 text-sm text-slate-600">When the audit is finished: the engagement becomes read-only and the latest run&apos;s closing balances become next year&apos;s opening balances.</p>
+          <p className="mb-3 text-sm text-slate-600">When the audit is finished: the engagement becomes read-only and the latest run&apos;s closing balances become next year&apos;s opening balances. The latest run must have passed the stop rule.</p>
           <CompleteButton id={id} />
         </Card>
       )}

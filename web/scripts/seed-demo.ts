@@ -8,11 +8,14 @@
  *   NEXT_PUBLIC_SUPABASE_URL=… SUPABASE_SECRET_KEY=… DEMO_PASSWORD=… npm run seed:demo
  *
  * Safe to re-run: it stops if the demo firm already exists (the demo files are rewritten).
+ * Each FY2025 closing is the fixture's `prior` (a PriorYear on the IAS 1 statements template, FY2026 v1);
+ * a database seeded before that template keeps the old figures until the demo firm is removed and
+ * seeded again. To rewrite only the demo files, without touching any database:
+ *
+ *   npx tsx scripts/write-demo-files.ts
  */
 import { createClient } from "@supabase/supabase-js";
-import { mkdirSync, writeFileSync } from "node:fs";
-import path from "node:path";
-import { buildFixture, type Fixture } from "../src/lib/engine/fixtures";
+import { writeAllDemoFiles } from "./write-demo-files";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const secret = process.env.SUPABASE_SECRET_KEY;
@@ -49,18 +52,9 @@ async function check(p: PromiseLike<{ error: unknown }>): Promise<void> {
   if (error) throw error;
 }
 
-function writeDemoFiles(f: Fixture) {
-  const dir = path.join("demo-files", f.client);
-  mkdirSync(dir, { recursive: true });
-  const write = (file: { name: string; data: ArrayBuffer | Uint8Array }) =>
-    writeFileSync(path.join(dir, file.name), file.data instanceof Uint8Array ? file.data : new Uint8Array(file.data));
-  for (const value of Object.values(f.files)) for (const file of Array.isArray(value) ? value : value ? [value] : []) write(file);
-  console.log(`Wrote ${f.client}'s FY2026 files to ${dir}/`);
-}
-
 async function main() {
-  const fixtures = { "Harbour Trading Ltd": await buildFixture("clean"), "Bayside Co": await buildFixture("messy") };
-  Object.values(fixtures).forEach(writeDemoFiles);
+  const [clean, messy] = await writeAllDemoFiles();
+  const fixtures = { "Harbour Trading Ltd": clean, "Bayside Co": messy };
 
   const existing = await must(db.from("firms").select("id").eq("name", FIRM));
   if (existing.length) {

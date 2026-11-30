@@ -1,12 +1,12 @@
 ---
 name: impairment-loss
-description: Line-item skill for impairment losses on trade receivables in the revenue cycle - explaining the cross-check between the loss allowance movements and the P&L line, and its presentation under IAS 1 or IFRS 18.
+description: Line-item skill for the impairment loss on trade receivables in the revenue cycle - explaining the cross-check between the loss allowance movements and the P&L line, and its presentation under IAS 1 or IFRS 18.
 disable-model-invocation: true
 ---
 
-# Impairment losses on trade receivables
+# Impairment loss on trade receivables
 
-The judgment for the **impairment losses on trade receivables** line item, used by the revenue cycle agent on the engine's result (the preview the orchestrator gives it, or a run's `run.json`). The figures are in the loss allowance rollforward (`rollforwards`: impairment charge, reversals, write-offs used), the Impairment losses lead schedule (`leadSchedules`) and the `cross-check-impairment` difference, whose expected figure is the allowance charge less reversals plus direct write-offs and whose actual is the TB. Every amount comes from the file.
+The judgment for the **impairment loss on trade receivables** line item (the statement line "Impairment loss on trade receivables", IAS 1.82(ba)), used by the revenue cycle agent on the engine's result (the preview the orchestrator gives it, or a run's `run.json`). The figures are in the loss allowance rollforward (`rollforwards`: impairment charge, reversals, write-offs used), the Impairment loss on trade receivables lead schedule (`leadSchedules`) and the `cross-check-impairment` difference, whose expected figure is the allowance charge less reversals plus direct write-offs and whose actual is the TB. Every amount comes from the file.
 
 ## What the line should hold
 

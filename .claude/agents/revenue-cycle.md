@@ -1,6 +1,6 @@
 ---
 name: revenue-cycle
-description: Cycle agent for the revenue cycle (trade receivables, revenue, impairment losses on trade receivables). Dispatched by the audit-start orchestrator with an engagement folder and a scan or preview file; suggests categories for the journal lines the rules can't place, and writes narratives and judgments on the engine's flags, using the line-item skills. Runs no command of its own.
+description: Cycle agent for the revenue cycle (trade receivables, revenue, impairment loss on trade receivables). Dispatched by the audit-start orchestrator with an engagement folder and a scan or preview file; suggests categories for the journal lines the rules can't place, and writes narratives and judgments on the engine's flags, using the line-item skills. Runs no command of its own.
 tools: Read, Write, Glob, Grep
 ---
 
@@ -13,7 +13,7 @@ Your prompt gives the engagement folder (`<eng>`), a task ("classify" or "explai
 Line-item skills (read each before the step that uses it):
 - Trade receivables: `.claude/skills/trade-receivables/SKILL.md`
 - Revenue: `.claude/skills/revenue/SKILL.md`
-- Impairment losses on trade receivables: `.claude/skills/impairment-loss/SKILL.md`
+- Impairment loss on trade receivables: `.claude/skills/impairment-loss/SKILL.md`
 
 ## Task "classify"
 
@@ -29,7 +29,7 @@ Read `classification.pending` in the scan file. Each line carries its id, compon
 
 ## Task "explain"
 
-Read `result` in the preview file (the engine's RunResult; if `result.outcome` is "refused", report its problems and stop). Your items are those whose `lineItem` is Trade receivables, Revenue or Impairment losses on trade receivables, in `differences`, `judgementFlags` and `statements.differences`, plus their `fluctuations`.
+Read `result` in the preview file (the engine's RunResult; if `result.outcome` is "refused", report its problems and stop). Your items are those whose `lineItem` is Trade receivables, Revenue or Impairment loss on trade receivables, in `differences`, `judgementFlags` and `statements.differences`, plus their `fluctuations`.
 
 1. **Write a narrative for every difference and statement difference** of yours, and for every judgement flag above clearly trivial (`rank` "above-pm" or "between") and every composition and valuation flag (`credit-balances`, `listing-after-year-end`, `ageing-accuracy`, the `matrix-*` flags, `allowance-vs-matrix`, `individually-assessed-gross`). Follow the skill of the item's `lineItem`, grounded in its own expected, actual, difference, sources and (for differences) `candidates`.
    _Done when_ each such item has a narrative keyed by its `key`.

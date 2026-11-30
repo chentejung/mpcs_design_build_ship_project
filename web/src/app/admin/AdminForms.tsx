@@ -3,6 +3,10 @@
 import { useActionState, useState } from "react";
 import { createClientAction, openEngagementAction, type ActionState } from "./actions";
 import { buttonClass, inputClass, LabeledInput, Notice } from "../components/ui";
+import { english } from "../components/forms";
+
+const DATE_PATTERN = "\\d{4}-\\d{2}-\\d{2}";
+const DATE_TITLE = "Use the format YYYY-MM-DD, for example 2026-12-31.";
 
 function Result({ state }: { state: ActionState }) {
   if (!state) return null;
@@ -30,7 +34,7 @@ export function OpenEngagementForm({ clients, people }: { clients: { id: string;
     <form action={action} className="grid grid-cols-2 gap-3 md:grid-cols-3">
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Client</span>
-        <select name="client_id" required className={inputClass}>
+        <select {...english} name="client_id" required className={inputClass}>
           {clients.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -41,7 +45,7 @@ export function OpenEngagementForm({ clients, people }: { clients: { id: string;
       <LabeledInput label="Reporting year" name="reporting_year" type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} required />
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Engagement manager</span>
-        <select name="manager_id" required className={inputClass}>
+        <select {...english} name="manager_id" required className={inputClass}>
           {people.map((p) => (
             <option key={p.id} value={p.id}>
               {p.full_name}
@@ -49,10 +53,11 @@ export function OpenEngagementForm({ clients, people }: { clients: { id: string;
           ))}
         </select>
       </label>
-      <LabeledInput key={`s${year}`} label="Period start" name="period_start" type="date" defaultValue={`${year}-01-01`} required />
-      <LabeledInput key={`e${year}`} label="Year-end" name="year_end" type="date" defaultValue={`${year}-12-31`} required />
+      {/* Plain text in YYYY-MM-DD: a date picker shows the browser's language and date format. */}
+      <LabeledInput key={`s${year}`} label="Period start" name="period_start" defaultValue={`${year}-01-01`} placeholder="YYYY-MM-DD" pattern={DATE_PATTERN} title={DATE_TITLE} hint="YYYY-MM-DD" required />
+      <LabeledInput key={`e${year}`} label="Year-end" name="year_end" defaultValue={`${year}-12-31`} placeholder="YYYY-MM-DD" pattern={DATE_PATTERN} title={DATE_TITLE} hint="YYYY-MM-DD" required />
       <LabeledInput label="Framework" name="framework" value="IFRS" disabled hint="Locked once the engagement is created." />
-      <LabeledInput label="Currency" name="currency" defaultValue="GBP" pattern="[A-Za-z]{3}" required />
+      <LabeledInput label="Currency" name="currency" defaultValue="GBP" pattern="[A-Za-z]{3}" title="Use a three-letter currency code, for example GBP." required />
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Presentation unit</span>
         <select name="presentation_unit" className={inputClass} defaultValue="1">

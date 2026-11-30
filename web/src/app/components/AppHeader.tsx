@@ -14,11 +14,11 @@ export async function AppHeader() {
           <Link href="/" className="text-base font-semibold">
             Audit Workbench
           </Link>
-          <Link href="/" className="text-slate-600 hover:text-slate-900">
+          <Link href="/" className="rounded-sm text-slate-700 underline-offset-4 hover:text-slate-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
             My engagements
           </Link>
           {me?.isFirmAdmin && (
-            <Link href="/admin" className="text-slate-600 hover:text-slate-900">
+            <Link href="/admin" className="rounded-sm text-slate-700 underline-offset-4 hover:text-slate-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
               Firm admin
             </Link>
           )}

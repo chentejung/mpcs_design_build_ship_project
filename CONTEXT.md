@@ -22,12 +22,16 @@ _Avoid_: Reference template, model accounts, template
 The illustrative set tailored to one client (notes that don't apply removed, client-specific notes added), carried forward from year to year; the client's notes are compared against it and against last year's audited wording.
 _Avoid_: Reference template, template
 
+**Statements template**:
+The firm-configured, versioned layout the client-prepared statements are examined against: the statement lines accounts map to, the cycle of each line, and every caption of the four primary statements with how its figure is rebuilt (e.g. "IFRS single entity (IAS 1)", version FY2026 v1, modelled on a published illustrative set; see ADR 0004). It is never uploaded per engagement, and each run records the version it used.
+_Avoid_: Template (alone; ambiguous with schedule template and client template), layout, illustrative set (that is the published source)
+
 **Line item**:
-A single caption on a financial statement (e.g. Revenue, Trade receivables).
+A single caption on a financial statement (e.g. Revenue, Trade receivables). A caption presented twice, such as Loans and borrowings under non-current and under current liabilities, is two line items, "Loans and borrowings (non-current)" and "Loans and borrowings (current)".
 _Avoid_: Account (ambiguous with ledger account), account item, FS item
 
 **Cycle**:
-A group of related line items whose balances are moved by the same transactions, examined together (e.g. the revenue cycle covers Revenue, Trade receivables and their notes, because every credit sale moves both).
+A group of related line items whose balances are moved by the same transactions, examined together (e.g. the revenue cycle covers Revenue, Trade receivables, the impairment loss on trade receivables and their notes, because every credit sale moves them). Every line item of the statements template belongs to exactly one of seven cycles: revenue; purchases and payables; fixed assets; treasury and financing; tax; equity; overheads. Only the revenue cycle is examined in depth today; the others get the shallow check.
 _Avoid_: Account item, area, module
 
 **Accounting policy**:
@@ -187,7 +191,7 @@ The inputs every cycle shares: the trial balance, the journal export, the client
 _Avoid_: Common files, global files, shared files
 
 **Journal export**:
-The client's full set of journal lines for the year, possibly delivered as one file per month, which together must cover every month of the reporting year exactly once.
+The client's full set of journal lines for the year, for every account (not only the revenue cycle's), possibly delivered as one file per month, which together must cover every month of the reporting year exactly once; opening balances plus the export's lines must equal the trial balance for every account, and the statement of cash flows is rebuilt from it.
 _Avoid_: GL dump, journals, ledger
 
 **Run**:

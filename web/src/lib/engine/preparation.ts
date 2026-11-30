@@ -2,7 +2,7 @@
 // template, rule-based column matching, rule-based account mapping, and listing the journal lines
 // the rules can't classify. Rules only: AI suggestions and the auditor's confirmation happen outside.
 import { accountSets } from "./accounts";
-import { lineByName, STATEMENT_LINES, TRADE_RECEIVABLES } from "./catalogue";
+import { CASH, IMPAIRMENT, lineByName, PPE, STATEMENT_LINES, TRADE_RECEIVABLES } from "./catalogue";
 import { groupByEntry, readJournalLines, readTrialBalance, type JournalLine, type TbRow } from "./ledger";
 import { slotProblems } from "./load";
 import { ALLOWED_CATEGORIES, classifyLines } from "./revenueCycle";
@@ -88,18 +88,34 @@ export function matchColumns(slot: SlotId, file: UploadedFile): ColumnMatch {
 export type AccountSuggestion = AccountMapping & { account: string; name: string; rule: "carried-forward" | "tb-line-item" | "account-name" };
 
 const ALLOWANCE_NAME = /allowance|provision|doubtful|impair|expected credit|\becl\b/i;
-const NAME_RULES: [RegExp, string][] = [
-  [/impairment|bad debt/i, "Impairment losses on trade receivables"],
+const NON_CURRENT = /non-?\s?current|long-?\s?term|after (one|1) year/i;
+/** Account name → statement line, first match wins (so the order matters: "Bank loan interest" is a finance cost, not cash). */
+const NAME_RULES: [RegExp, string | ((name: string) => string)][] = [
+  [/impairment|bad debt/i, IMPAIRMENT],
+  [/prepayment|prepaid|other receivable|deposit/i, "Prepayments and other receivables"],
   [/receivable|debtor/i, TRADE_RECEIVABLES],
-  [/\bcash\b|\bbank\b|petty cash/i, "Cash and cash equivalents"],
+  [/interest (income|received|receivable)|finance income/i, "Finance income"],
+  [/interest|finance (cost|charge)/i, "Finance costs"],
+  [/lease liabilit/i, (n) => (NON_CURRENT.test(n) ? "Lease liabilities (non-current)" : "Lease liabilities (current)")],
+  [/loan|borrowing|overdraft/i, (n) => (NON_CURRENT.test(n) ? "Loans and borrowings (non-current)" : "Loans and borrowings (current)")],
+  [/right-of-use|\brou\b/i, "Right-of-use assets"],
+  [/accumulated amorti[sz]ation|software|intangible|licen[cs]e|goodwill|patent|trademark/i, "Intangible assets"],
+  [/accumulated depreciation|property|plant|machinery|equipment|vehicle|furniture|fixtures|building|\bppe\b|fixed asset/i, PPE],
+  [/\bcash\b|\bbank\b|petty cash/i, CASH],
   [/inventor|\bstock\b/i, "Inventories"],
-  [/property|plant|equipment|\bppe\b|fixed asset/i, "Property, plant and equipment"],
+  [/\bvat\b|\bgst\b|sales tax|payroll|\bpaye\b|social security|national insurance/i, "Trade and other payables"],
+  [/tax (expense|charge)|^income tax$/i, "Income tax expense"],
+  [/deferred tax/i, "Deferred tax liabilities"],
+  [/corporation tax|current tax|income tax|tax payable/i, "Current tax liabilities"],
+  [/provision|warranty/i, "Provisions"],
   [/payable|creditor|accrual/i, "Trade and other payables"],
-  [/share capital|ordinary shares/i, "Share capital"],
-  [/retained|accumulated (profit|loss)/i, "Retained earnings"],
+  [/share capital|ordinary shares|share premium/i, "Share capital"],
+  [/retained|accumulated (profit|loss)|dividend/i, "Retained earnings"],
   [/cost of (sales|goods)|purchases/i, "Cost of sales"],
+  [/distribution|selling|freight|carriage|delivery|marketing|advertising/i, "Distribution costs"],
+  [/other income|sundry income|rental income|sublet|grant income/i, "Other income"],
   [/revenue|\bsales\b|turnover/i, "Revenue"],
-  [/administrative|\badmin\b|overhead/i, "Administrative expenses"],
+  [/administrative|\badmin\b|overhead|salar|wage|utilit|professional|insurance|depreciation|amorti[sz]ation|office|\brent\b/i, "Administrative expenses"],
 ];
 
 /**
@@ -122,11 +138,12 @@ export function suggestAccountMapping(
   for (const r of tb) {
     const carried = options.carriedForward?.[r.account];
     if (carried && lineByName(carried.lineItem)) {
-      suggestions.push({ account: r.account, name: r.name, ...carried, rule: "carried-forward" });
+      suggestions.push({ account: r.account, name: r.name, ...carried, lineItem: lineByName(carried.lineItem)!.name, rule: "carried-forward" });
       continue;
     }
     const fromTb = r.lineItem ? lineByName(r.lineItem) : undefined;
-    const byName = NAME_RULES.find(([re]) => re.test(r.name))?.[1];
+    const rule = NAME_RULES.find(([re]) => re.test(r.name))?.[1];
+    const byName = typeof rule === "function" ? rule(r.name) : rule;
     const line = fromTb?.name ?? byName;
     if (!line) {
       unmapped.push({ account: r.account, name: r.name });
@@ -143,8 +160,8 @@ export function suggestAccountMapping(
   return { suggestions, unmapped, problems: [] };
 }
 
-/** The statement lines an account can be mapped to. */
-export const statementLines = () => STATEMENT_LINES.map((l) => ({ name: l.name, statement: l.statement, cycle: l.cycle }));
+/** The statement lines an account can be mapped to, with the caption and section each is presented under. */
+export const statementLines = () => STATEMENT_LINES.map((l) => ({ name: l.name, statement: l.statement, cycle: l.cycle, caption: l.caption, section: l.section }));
 
 export type UnclassifiedLine = {
   /** Stable line id: "entry|account|amount" ("#n" for repeats). Key classifications by it. */

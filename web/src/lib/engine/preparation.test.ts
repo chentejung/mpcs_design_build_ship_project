@@ -91,8 +91,13 @@ describe("suggestAccountMapping", () => {
 
     expect(unmapped).toEqual([{ account: "2900", name: "Suspense" }]);
     expect(suggestions.find((s) => s.account === "1150")).toMatchObject({ lineItem: "Trade receivables", component: "loss-allowance", rule: "account-name" });
-    expect(suggestions.find((s) => s.account === "6100")).toMatchObject({ lineItem: "Impairment losses on trade receivables" });
+    expect(suggestions.find((s) => s.account === "6100")).toMatchObject({ lineItem: "Impairment loss on trade receivables" });
     expect(suggestions.find((s) => s.account === "5000")).toMatchObject({ lineItem: "Cost of sales" });
+    // Every other account of the realistic chart is placed on the right line by its name alone,
+    // including the current and non-current portions of the bank loan and the lease liabilities.
+    const { "2900": suspense, ...rest } = f.accountMap;
+    expect(suspense).toBeDefined();
+    expect(Object.fromEntries(suggestions.map(({ account, lineItem, component }) => [account, component ? { lineItem, component } : { lineItem }]))).toEqual(rest);
   });
 
   it("carries last year's confirmed mapping forward first", async () => {
@@ -101,6 +106,14 @@ describe("suggestAccountMapping", () => {
     const { suggestions } = suggestAccountMapping(f.files.currentTb!, { carriedForward: { "2900": { lineItem: "Cash and cash equivalents" } } });
 
     expect(suggestions.find((s) => s.account === "2900")).toMatchObject({ lineItem: "Cash and cash equivalents", rule: "carried-forward" });
+  });
+
+  it("carries a mapping saved under a line's earlier name forward under its current name", async () => {
+    const f = await fixture("clean");
+
+    const { suggestions } = suggestAccountMapping(f.files.currentTb!, { carriedForward: { "6100": { lineItem: "Impairment losses on trade receivables" } } });
+
+    expect(suggestions.find((s) => s.account === "6100")).toMatchObject({ lineItem: "Impairment loss on trade receivables", rule: "carried-forward" });
   });
 });
 

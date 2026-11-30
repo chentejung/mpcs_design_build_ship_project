@@ -1,8 +1,9 @@
 // Adjusted statements: the client-prepared statements of an examined run with the auditor's proposed
 // adjustments (balanced journal entries) and accepted presentation corrections applied.
 // Pure: the effect of each entry on every caption is rebuilt with the same template as the run.
+import { analyseCashFlows } from "./cashFlows";
 import { lineByName, type RebuildContext } from "./catalogue";
-import { round2, sum } from "./money";
+import { sum } from "./money";
 import { rebuildStatements } from "./statementsComparison";
 import type { AccountMap, RunResult, StatementDifference, StatementName } from "./types";
 
@@ -38,11 +39,12 @@ export function adjustStatements(input: {
     return lineByName(m.lineItem)!.name;
   };
   const byLine = (name: string) => lines.filter((l) => lineOf(l.account) === name);
-  // The adjustments as a trial balance of their own, with nil opening balances: every rebuild is linear.
+  // The adjustments as a trial balance of their own, with nil opening balances and one journal entry:
+  // every rebuild is linear.
   const delta: RebuildContext = {
     closing: (name) => sum(byLine(name).map((l) => l.amount)),
     opening: () => 0,
-    posted: (name) => ({ debits: sum(byLine(name).filter((l) => l.amount > 0).map((l) => l.amount)), credits: round2(-sum(byLine(name).filter((l) => l.amount < 0).map((l) => l.amount))) }),
+    flows: analyseCashFlows([lines.map((l) => ({ line: lineOf(l.account), amount: l.amount }))], (name) => lineByName(name)?.flow ?? null),
   };
   const effect = rebuildStatements(delta, result.statements.presentationUnit);
   const correction = (kinds: StatementDifference["kind"][], statement: StatementName, caption: string) =>

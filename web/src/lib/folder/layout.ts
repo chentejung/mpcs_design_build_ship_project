@@ -50,7 +50,7 @@ export const CYCLES = [
     lineItems: [
       { name: "Trade receivables", folder: "revenue/trade-receivables", skill: "trade-receivables", slots: ["agedListing", "arSchedule", "provisionMatrix"] as SlotId[] },
       { name: "Revenue", folder: "revenue/revenue", skill: "revenue", slots: ["revenueSchedule"] as SlotId[] },
-      { name: "Impairment losses on trade receivables", folder: "revenue/impairment-loss", skill: "impairment-loss", slots: [] as SlotId[] },
+      { name: "Impairment loss on trade receivables", folder: "revenue/impairment-loss", skill: "impairment-loss", slots: [] as SlotId[] },
     ],
   },
 ];

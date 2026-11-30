@@ -13,6 +13,7 @@ export const SLOT_PATHS: Record<SlotId, string> = {
   arSchedule: "revenue/trade-receivables/schedule.xlsx",
   provisionMatrix: "revenue/trade-receivables/provision-matrix.xlsx",
   revenueSchedule: "revenue/revenue/schedule.xlsx",
+  additional: "shared/additional",
 };
 
 /** Slots in the order the scan reports them. The prior-year files are required in a folder: there is no completed engagement to pull opening balances from. */

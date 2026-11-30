@@ -95,20 +95,14 @@ describe("examineEngagement: refusing a run whose preparation is incomplete", ()
   });
 });
 
-describe("examineEngagement: optional files", () => {
-  it("rebuilds the rollforwards from the journals alone when the client gives no line-item schedules or provision matrix", async () => {
+describe("examineEngagement: required cycle files", () => {
+  it("refuses a run when the line-item schedules or provision matrix are missing, naming each one", async () => {
     const f = await fixture("clean");
     const files = { ...f.files, arSchedule: undefined, revenueSchedule: undefined, provisionMatrix: undefined };
 
-    const result = await run(f, { files });
+    const result = await refusal(f, { files });
 
-    expect(result.outcome).toBe("statements-examined");
-    expect(result.statements.differences.map((d) => d.lineItem)).toEqual(["Revenue"]);
-    const gross = result.rollforwards.find((r) => r.title === "Gross trade receivables")!;
-    expect(gross).toMatchObject({ openingAudited: 26000, closingRebuilt: 43000, closingTb: 43000, closingSchedule: null, closingListing: 43000 });
-    expect(gross.rows.every((r) => r.schedule === null)).toBe(true);
-    expect(result.provisionMatrix).toBeNull();
-    expect(result.notes).toEqual([expect.stringContaining("no provision matrix")]);
+    expect(result.problems.filter((p) => p.code === "missing-file").map((p) => p.slot).sort()).toEqual(["arSchedule", "provisionMatrix", "revenueSchedule"]);
   });
 });
 

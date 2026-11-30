@@ -15,8 +15,16 @@ export type SlotTemplate = {
   id: SlotId;
   label: string;
   description: string;
-  format: "xlsx" | "docx";
+  /** "any": additional resources accept xlsx, docx and pdf. */
+  format: "xlsx" | "docx" | "any";
+  /** Every file the examination asks for is required; only additional resources are optional. */
   required: boolean;
+  /** Required only in the first year on the platform, when there is no completed prior engagement. */
+  firstYearOnly?: boolean;
+  /** The cycle whose page lists this file; absent for engagement-level files (TB, full-year journals, statements). */
+  cycle?: string;
+  /** Reference files only: stored and listed, never read by a run. */
+  reference?: boolean;
   /** The journal export slot takes one file per month. */
   multiple?: boolean;
   /** Line item whose folder the file belongs to, for cycle files. */
@@ -54,6 +62,7 @@ export const SLOT_TEMPLATES: Record<SlotId, SlotTemplate> = {
     description: "Aged receivables listing at year-end, one row per open invoice",
     format: "xlsx",
     required: true,
+    cycle: "Revenue cycle",
     lineItem: "Trade receivables",
     sheets: [{ name: "Aged listing", fields: ["Customer", "Invoice number", "Invoice date", "Due date", "Outstanding"], optionalFields: ["Bucket"] }],
   },
@@ -70,7 +79,8 @@ export const SLOT_TEMPLATES: Record<SlotId, SlotTemplate> = {
     label: "Trade receivables line-item schedule",
     description: "Trade receivables line-item schedule: journal lines and rollforwards",
     format: "xlsx",
-    required: false,
+    required: true,
+    cycle: "Revenue cycle",
     lineItem: "Trade receivables",
     sheets: [
       JOURNAL_SHEET,
@@ -83,7 +93,8 @@ export const SLOT_TEMPLATES: Record<SlotId, SlotTemplate> = {
     label: "Revenue line-item schedule",
     description: "Revenue line-item schedule: journal lines and rollforward",
     format: "xlsx",
-    required: false,
+    required: true,
+    cycle: "Revenue cycle",
     lineItem: "Revenue",
     sheets: [JOURNAL_SHEET, { name: "Rollforward", fields: ["Movement", "Amount"] }],
   },
@@ -92,7 +103,8 @@ export const SLOT_TEMPLATES: Record<SlotId, SlotTemplate> = {
     label: "Provision matrix",
     description: "The client's loss allowance calculation (provision matrix)",
     format: "xlsx",
-    required: false,
+    required: true,
+    cycle: "Revenue cycle",
     lineItem: "Trade receivables",
     sheets: [
       { name: "Provision matrix", fields: ["Bucket", "Gross", "Rate", "Allowance"] },
@@ -105,6 +117,7 @@ export const SLOT_TEMPLATES: Record<SlotId, SlotTemplate> = {
     description: "Last year's audited trial balance (before closing entries); only when there is no completed prior engagement",
     format: "xlsx",
     required: false,
+    firstYearOnly: true,
     sheets: [TB_SHEET],
   },
   priorYearStatements: {
@@ -113,6 +126,17 @@ export const SLOT_TEMPLATES: Record<SlotId, SlotTemplate> = {
     description: "Last year's audited financial statements (Word); only when there is no completed prior engagement",
     format: "docx",
     required: false,
+    firstYearOnly: true,
+    sheets: [],
+  },
+  additional: {
+    id: "additional",
+    label: "Additional resources",
+    description: "Optional reference files for the team (for example board minutes, contracts or correspondence); the examination does not read them",
+    format: "any",
+    required: false,
+    multiple: true,
+    reference: true,
     sheets: [],
   },
 };

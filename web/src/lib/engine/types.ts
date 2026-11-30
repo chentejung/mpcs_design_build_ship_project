@@ -14,7 +14,9 @@ export type SlotId =
   | "revenueSchedule"
   | "provisionMatrix"
   | "priorYearTb"
-  | "priorYearStatements";
+  | "priorYearStatements"
+  /** Additional resources: optional reference files the examination never reads. */
+  | "additional";
 
 export type EngagementFiles = {
   currentTb?: UploadedFile;

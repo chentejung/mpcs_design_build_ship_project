@@ -1,8 +1,11 @@
-// Writes the engine's two synthetic engagements in folder layout, with their answer keys:
-//   <dir>/harbour-trading-clean/  + harbour-trading-clean.answer-key.json  (Harbour Trading Ltd)
-//   <dir>/bayside-co-messy/       + bayside-co-messy.answer-key.json       (Bayside Co)
+// Writes the engine's synthetic engagements in folder layout, with their answer keys:
+//   <dir>/harbour-trading-clean/      + harbour-trading-clean.answer-key.json      (Harbour Trading Ltd)
+//   <dir>/bayside-co-messy/           + bayside-co-messy.answer-key.json           (Bayside Co)
+//   <dir>/meridian-group/             + meridian-group.answer-key.json             (Meridian Group plc)
+//   <dir>/northwind-foods-first-year/ + northwind-foods-first-year.answer-key.json (Northwind Foods Ltd)
 // Preparation is written as the auditor would have confirmed it: the full account mapping, the messy
-// client's journal column mapping, and the one journal line the messy client's auditor deferred.
+// client's journal column mapping, the journal line the messy client's auditor deferred and the line
+// Meridian's auditor classified from an AI suggestion.
 import fs from "node:fs";
 import path from "node:path";
 import type { SlotId, UploadedFile } from "@/lib/engine";
@@ -10,7 +13,12 @@ import { buildFixture, type Fixture, type FixtureVariant } from "@/lib/engine/fi
 import { columnMapLocation, CYCLES, SIDE_FILES, SLOT_PATHS } from "./layout";
 import { renderEngagementMd } from "./settings";
 
-export const FIXTURE_FOLDERS: Record<FixtureVariant, string> = { clean: "harbour-trading-clean", messy: "bayside-co-messy" };
+export const FIXTURE_FOLDERS: Record<FixtureVariant, string> = {
+  clean: "harbour-trading-clean",
+  messy: "bayside-co-messy",
+  group: "meridian-group",
+  "first-year": "northwind-foods-first-year",
+};
 
 const writeJson = (file: string, value: unknown) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -51,18 +59,23 @@ export async function writeFixtureFolder(f: Fixture, folder: string) {
       lines: Object.fromEntries(
         Object.entries(f.classifications).map(([id, c]) => [
           id,
-          { category: c.category, confirmedBy: "auditor", ...(c.category === "deferred" ? { reasoning: "Deferred by the auditor: no evidence yet of what cleared the suspense account." } : {}) },
+          {
+            category: c.category,
+            confirmedBy: "auditor",
+            ...(c.aiSuggested ? { aiSuggested: true, suggestion: c.category } : {}),
+            ...(c.category === "deferred" ? { reasoning: "Deferred by the auditor: no evidence yet of what cleared the suspense account." } : {}),
+          },
         ]),
       ),
     });
   }
 }
 
-/** Writes both fixture engagements and their answer keys into dir; refuses to overwrite unless force. */
+/** Writes every fixture engagement and its answer key into dir; refuses to overwrite unless force. */
 export async function writeFixtureFolders(dirArg: string, options: { force?: boolean } = {}) {
   const dir = path.resolve(dirArg);
   const out: { variant: FixtureVariant; client: string; folder: string; answerKey: string }[] = [];
-  for (const variant of ["clean", "messy"] as FixtureVariant[]) {
+  for (const variant of Object.keys(FIXTURE_FOLDERS) as FixtureVariant[]) {
     const folder = path.join(dir, FIXTURE_FOLDERS[variant]);
     const answerKey = `${folder}.answer-key.json`;
     if (fs.existsSync(folder)) {

@@ -13,7 +13,8 @@
  *   status <eng> [--open] [--live]    writes status.html from the latest run; --open serves and opens it
  *   adjust add <eng> <file.json>      records confirmed proposed adjustments in adjustments.json
  *   adjust apply <eng> [run-id]       writes adjusted-statements.md and .xlsx from an examined run
- *   fixtures <dir> [--force]          writes the clean and messy engagements with answer keys
+ *   fixtures <dir> [--force]          writes the four demo engagements (Harbour, Bayside, Meridian,
+ *                                     Northwind) with answer keys
  *   check <run.json> <answer-key.json>
  *                                     compares a run with an answer key; exits 1 on a mismatch
  */

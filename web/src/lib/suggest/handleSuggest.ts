@@ -12,6 +12,11 @@ export type SuggestDeps = {
   /** Whether the caller may prepare (upload, map, classify on) this engagement. */
   canPrepare: (engagementId: string) => Promise<boolean>;
   /**
+   * Claims one model call against the caller's hourly allowance; false once it is used up. Only
+   * questions the cache can't answer count, so re-opening a page costs nothing.
+   */
+  claimModelCall?: () => Promise<boolean>;
+  /**
    * The model's earlier answers, per engagement and question. The same file version gives the same
    * items, so asking again (or re-running) doesn't call the model twice.
    */
@@ -27,6 +32,13 @@ export function questionKey(kind: SuggestionKind, items: SuggestItem[], targets:
 }
 
 export const MAX_ITEMS = 200;
+/** Caps on what one request may send the model, so a request can't run up the bill. */
+export const MAX_TEXT = 1000;
+export const MAX_ID = 200;
+export const MAX_TARGETS = 300;
+export const MAX_TARGET = 200;
+/** Model calls each auditor may make per hour (enforced by the database, see migration 0011). */
+export const MODEL_CALLS_PER_HOUR = 30;
 
 function parseRequest(body: unknown) {
   const b = body as Record<string, unknown> | null;
@@ -49,6 +61,12 @@ export async function handleSuggest(request: Request, deps: SuggestDeps): Promis
   }
   if (!req) return Response.json({ error: "Expected { engagementId, kind, items: {id, text}[], targets: string[] }." }, { status: 400 });
   if (req.items.length > MAX_ITEMS) return Response.json({ error: `At most ${MAX_ITEMS} items per request.` }, { status: 400 });
+  if (req.targets.length > MAX_TARGETS || req.targets.some((t) => t.length > MAX_TARGET)) {
+    return Response.json({ error: `At most ${MAX_TARGETS} targets of up to ${MAX_TARGET} characters.` }, { status: 400 });
+  }
+  if (req.items.some((i) => i.id.length > MAX_ID || i.text.length > MAX_TEXT)) {
+    return Response.json({ error: `Each item's text can be at most ${MAX_TEXT} characters.` }, { status: 400 });
+  }
   if (!(await deps.canPrepare(req.engagementId))) {
     return Response.json({ error: "Only the engagement's preparers can ask for suggestions." }, { status: 403 });
   }
@@ -57,6 +75,9 @@ export async function handleSuggest(request: Request, deps: SuggestDeps): Promis
   const key = questionKey(req.kind, req.items, req.targets);
   let raw: unknown = deps.cache ? await deps.cache.get(req.engagementId, key) : null;
   if (raw === null) {
+    if (deps.claimModelCall && !(await deps.claimModelCall())) {
+      return Response.json({ error: `You've used this hour's ${MODEL_CALLS_PER_HOUR} AI suggestions. Map these by hand or try again later.` }, { status: 429 });
+    }
     try {
       raw = await deps.model({
         system: INSTRUCTIONS[req.kind],

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { auditor, defaultSettings, firm, serviceClient, type Auditor } from "@/test-support/db";
+import { anonClient, auditor, defaultSettings, firm, serviceClient, type Auditor } from "@/test-support/db";
 
 describe("engagement access", () => {
   let carol: Auditor, alice: Auditor, bob: Auditor;
@@ -245,5 +245,25 @@ describe("completing an engagement", () => {
     expect(data!.status).toBe("completed");
     expect(data!.performance_materiality).toBe(defaultSettings.performance_materiality);
     expect(data!.engagement_members.map((m) => m.user_id).sort()).toEqual([alice.id, bob.id].sort());
+  });
+});
+
+describe("table grants", () => {
+  const TABLES = ["profiles", "firms", "clients", "engagements", "engagement_members", "file_versions", "column_maps", "account_maps", "classifications", "runs", "dispositions", "suggestions", "step_confirmations", "engagement_cycles"];
+
+  it("gives someone who isn't signed in no access to any table", async () => {
+    const codes = await Promise.all(TABLES.map(async (t) => (await anonClient().from(t).select("*").limit(1)).error?.code));
+
+    expect(codes).toEqual(TABLES.map(() => "42501"));
+  });
+
+  it("refuses changes no policy allows, even to the firm admin", async () => {
+    const firmId = await firm();
+    const carol = await auditor(firmId, "Carol", { firmAdmin: true });
+    const renameFirm = await carol.client.from("firms").update({ name: "Renamed" }).eq("id", firmId);
+    const deleteClients = await carol.client.from("clients").delete().eq("firm_id", firmId);
+
+    expect(renameFirm.error?.code).toBe("42501");
+    expect(deleteClients.error?.code).toBe("42501");
   });
 });

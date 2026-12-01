@@ -1,17 +1,13 @@
 import { createClient } from "@/lib/supabase/server";
-import { BUCKET, type FileVersion } from "@/lib/platform/workspace";
-
-const TYPES: Record<string, string> = {
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  pdf: "application/pdf",
-};
+import { BUCKET, UPLOAD_TYPES as TYPES, type FileVersion } from "@/lib/platform/workspace";
 
 /** One stored file of a file version; row-level security on the version and on Storage limits it to the engagement team. */
 export async function GET(_: Request, ctx: RouteContext<"/api/files/[versionId]/[index]">) {
   const { versionId, index } = await ctx.params;
   const supabase = await createClient();
   if (!supabase) return new Response("Sign in first.", { status: 401 });
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return new Response("Sign in first.", { status: 401 });
   const { data: version } = await supabase.from("file_versions").select("files").eq("id", versionId).maybeSingle();
   const file = (version?.files as FileVersion["files"] | undefined)?.[Number(index)];
   if (!file) return new Response("Not found.", { status: 404 });

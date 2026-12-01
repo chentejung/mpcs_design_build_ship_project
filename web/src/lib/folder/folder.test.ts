@@ -8,6 +8,7 @@ import { addAdjustments, applyAdjustments, checkAgainstAnswerKey, examineFolder,
 let root: string;
 let clean: string;
 let messy: string;
+let all: string[];
 const keyOf = (folder: string): AnswerKey => JSON.parse(fs.readFileSync(`${folder}.answer-key.json`, "utf8"));
 const shape = (f: { kind: string; lineItem: string | null; movement: string | null; difference: number }) => ({ kind: f.kind, lineItem: f.lineItem, movement: f.movement, difference: f.difference });
 
@@ -24,6 +25,7 @@ beforeAll(async () => {
   const written = await writeFixtureFolders(root);
   clean = written.find((w) => w.variant === "clean")!.folder;
   messy = written.find((w) => w.variant === "messy")!.folder;
+  all = written.map((w) => w.folder);
 });
 
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -184,8 +186,9 @@ describe("scanFolder", () => {
 });
 
 describe("checkAgainstAnswerKey", () => {
-  it("matches both fixture runs to their answer keys", async () => {
-    for (const folder of [clean, messy]) {
+  it("matches every fixture run (Harbour, Bayside, Meridian, Northwind) to its answer key", async () => {
+    expect(all.map((f) => path.basename(f))).toEqual(["harbour-trading-clean", "bayside-co-messy", "meridian-group", "northwind-foods-first-year"]);
+    for (const folder of all) {
       const { record } = await recordRun(copyOf(folder));
       expect(checkAgainstAnswerKey(record, keyOf(folder)).ok).toBe(true);
     }
@@ -219,7 +222,7 @@ describe("proposed adjustments and adjusted statements", () => {
 
     expect(warnings).toHaveLength(1);
     expect(get("Statement of profit or loss", "Revenue").adjusted).toBe((row("Revenue") as { rebuilt: number }).rebuilt + 1000);
-    expect(get("Statement of financial position", "Trade receivables").adjustments).toBe(1000);
+    expect(get("Statement of financial position", "Trade and other receivables").adjustments).toBe(1000);
     expect(get("Statement of financial position", "Total assets").adjustments).toBe(1000);
     expect(get("Statement of profit or loss", "Profit for the year").adjustments).toBe(1000);
     expect(get("Statement of financial position", "Retained earnings").adjustments).toBe(1000);

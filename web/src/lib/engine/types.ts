@@ -14,7 +14,9 @@ export type SlotId =
   | "revenueSchedule"
   | "provisionMatrix"
   | "priorYearTb"
-  | "priorYearStatements";
+  | "priorYearStatements"
+  /** Additional resources: optional reference files the examination never reads. */
+  | "additional";
 
 export type EngagementFiles = {
   currentTb?: UploadedFile;
@@ -41,6 +43,11 @@ export type EngagementSettings = {
   /** Percentage, e.g. 10 for 10%. A fluctuation needs explanation when it exceeds both thresholds. */
   fluctuationPercent: number;
   fluctuationAmount: number;
+  /**
+   * The reporting entity is a group (a parent with subsidiaries, reporting from a consolidated trial
+   * balance): statement titles read "Consolidated statement of …". Absent means a single entity.
+   */
+  group?: boolean;
 };
 
 export type StatementName =
@@ -49,7 +56,7 @@ export type StatementName =
   | "Statement of changes in equity"
   | "Statement of cash flows";
 
-/** Figures by statement and caption, in currency units (not the presentation unit). */
+/** Figures by statement and caption key (StatementRow.caption), in currency units (not the presentation unit). */
 export type StatementFigures = Record<StatementName, Record<string, number>>;
 
 /**
@@ -69,6 +76,12 @@ export type PriorYear = {
   trialBalance: Record<string, number>;
   /** Last year's audited statement figures: this year's comparatives and fluctuation base. */
   statements: StatementFigures;
+  /**
+   * Optional: last year's net postings by statement line and calendar month (12 numbers, January
+   * first, debit positive), for the change analysis's monthly comparison. A completed engagement
+   * publishes it from its journals; uploaded prior-year files have none.
+   */
+  monthly?: Record<string, number[]>;
 };
 
 /** Per slot: the client's column header → the schedule template field it holds. */
@@ -77,7 +90,7 @@ export type ColumnMaps = Partial<Record<SlotId, Record<string, string>>>;
 export type TradeReceivablesComponent = "gross" | "loss-allowance";
 
 export type AccountMapping = {
-  /** A statement line, e.g. "Trade receivables" (see STATEMENT_LINES). */
+  /** A statement line, e.g. "Trade receivables" (see STATEMENT_LINES); with the component, an account-mapping target (see accountTargets). */
   lineItem: string;
   /** Required for accounts mapped to Trade receivables. */
   component?: TradeReceivablesComponent;
@@ -108,6 +121,14 @@ export type EngagementInput = {
   columnMaps: ColumnMaps;
   accountMap: AccountMap;
   classifications: Classifications;
+  /**
+   * The cycles the auditor chose to examine (names from CYCLES). Absent means every cycle. A cycle's
+   * own files (SlotTemplate.cycle) are required only when it is chosen; the revenue cycle's in-depth
+   * checks and journal-line classification run only when it is chosen. Every account is still
+   * mapped and every line still appears on the statements and in the change analysis; unchosen
+   * cycles get the trial-balance (shallow) check only.
+   */
+  cycles?: string[];
 };
 
 // ---------------------------------------------------------------------------
@@ -162,6 +183,112 @@ export type Fluctuation = {
   /** Null when last year's figure was nil. */
   changePercent: number | null;
   needsExplanation: boolean;
+};
+
+/** One reason a figure moved, worked out by code from the TB, journals and last year's figures. */
+export type ChangeDriver = {
+  kind: "account" | "movement" | "entries" | "month" | "ratio";
+  /** E.g. "1100 Trade receivables – control", "Credit sales", "JE0412 Price increase", "December". */
+  label: string;
+  priorYear: number | null;
+  currentYear: number | null;
+  change: number | null;
+  /** A sentence written by code (no AI) that says what the driver shows. */
+  detail: string;
+  sources: SourceRef[];
+};
+
+/**
+ * The initial analytical review of one statement line or caption: how it moved against last year's
+ * audited figure, what drove the change, and where the auditor should look deeper. Never a
+ * difference: it informs the auditor's work, it does not stop the run.
+ */
+export type ChangeAnalysis = {
+  key: string;
+  statement: StatementName;
+  /** The statement line (as in Fluctuation.lineItem). */
+  lineItem: string;
+  cycle: string;
+  priorYear: number;
+  currentYear: number;
+  change: number;
+  changePercent: number | null;
+  /** Exceeds both fluctuation thresholds. */
+  needsExplanation: boolean;
+  /** One sentence written by code, e.g. "Up 18,000 (12.0%): credit sales rose by 25,000 while credit notes rose by 7,000." */
+  summary: string;
+  /** Largest first. */
+  drivers: ChangeDriver[];
+  /** Questions and procedures the analysis points to, written by code. */
+  lookDeeper: string[];
+};
+
+/** A ratio compared with last year, e.g. receivable days or gross margin. */
+export type KeyRatio = {
+  key: string;
+  name: string;
+  /** How it is worked out, in words, e.g. "Trade receivables (gross) ÷ revenue × 365". */
+  formula: string;
+  unit: "percent" | "days" | "times";
+  priorYear: number | null;
+  currentYear: number | null;
+  /** A sentence written by code on what the movement may mean. */
+  comment: string;
+  /** The cycle the ratio informs. */
+  cycle: string;
+};
+
+/** One row of a primary statement as presented with this year's and last year's figures. */
+export type PresentedRow = {
+  key: string;
+  label: string;
+  section: string | null;
+  /** Statement of changes in equity: the equity column, or null for the total column. */
+  column: string | null;
+  kind: "line" | "total";
+  /** The disclosure note the caption refers to (DisclosureNote.key), if any. */
+  note: string | null;
+  /** In currency units, rounded to the presentation unit. */
+  currentYear: number | null;
+  priorYear: number | null;
+};
+
+export type PresentedStatement = {
+  statement: StatementName;
+  /** The full title, e.g. "Statement of profit or loss for the year ended 31 December 2026" or "Consolidated statement of financial position as at 31 December 2026". */
+  title: string;
+  /** Column headings, e.g. { currentYear: "2026", priorYear: "2025" }. */
+  columns: { currentYear: string; priorYear: string };
+  rows: PresentedRow[];
+};
+
+/** A disclosure note breaking a face caption into the note lines accounts map to, with the accounts. */
+export type DisclosureNote = {
+  /** Unique, e.g. "Trade and other receivables". */
+  key: string;
+  title: string;
+  statement: StatementName;
+  lines: {
+    /** The note line (an account-mapping target), e.g. "Loss allowance". */
+    label: string;
+    currentYear: number;
+    priorYear: number;
+    accounts: { account: string; name: string; currentYear: number; priorYear: number }[];
+  }[];
+  total: { currentYear: number; priorYear: number };
+};
+
+/**
+ * The four primary statements built from the examined figures. "audited" once the stop rule passed
+ * (the rebuilt figures, which the client's statements were compared against); "draft" when the run
+ * stopped, so the figures still rest on unresolved differences.
+ */
+export type FinancialStatements = {
+  status: "audited" | "draft";
+  /** A sentence on what the figures are, e.g. "Rebuilt from the trial balance after the stop rule passed; before proposed adjustments." */
+  basis: string;
+  statements: PresentedStatement[];
+  notes: DisclosureNote[];
 };
 
 export type RollforwardRow = { label: string; rebuilt: number; schedule: number | null };
@@ -234,7 +361,14 @@ export type StatementDifference = {
 
 export type StatementRow = {
   statement: StatementName;
+  /** Unique within the statement (the template's key), e.g. "Loans and borrowings (current)". */
   caption: string;
+  /** The caption as presented on the face, e.g. "Loans and borrowings". */
+  label: string;
+  /** The section the caption sits under (e.g. "Current liabilities"), or null. */
+  section: string | null;
+  /** Statement of changes in equity: the equity column ("Share capital", "Retained earnings"); null for the total column and other statements. */
+  column: string | null;
   kind: "line" | "total";
   /** In currency units (presented figure × presentation unit). */
   presented: number | null;
@@ -253,6 +387,8 @@ export type StatementsComparison = {
   differences: StatementDifference[];
   /** Captions on the client's statements that are not part of the template. */
   unrecognisedCaptions: { statement: StatementName; caption: string }[];
+  /** The statements template the figures were compared against (name and version). */
+  template?: { name: string; version: string };
 };
 
 export type ProvisionMatrixReperformance = {
@@ -276,6 +412,11 @@ export type RunResult = {
   differences: Difference[];
   judgementFlags: JudgementFlag[];
   fluctuations: Fluctuation[];
+  /** The initial analytical review, one per statement line with a figure this year or last. Optional: runs recorded before it have none. */
+  changeAnalysis?: ChangeAnalysis[];
+  ratios?: KeyRatio[];
+  /** Optional: runs recorded before it have none. */
+  financialStatements?: FinancialStatements;
   rollforwards: Rollforward[];
   leadSchedules: LeadSchedule[];
   shallowChecks: ShallowCheck[];

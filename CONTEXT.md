@@ -7,11 +7,11 @@ A productivity tool that helps auditors plan and perform line-item-specific proc
 ### Financial statements
 
 **Financial statements**:
-The four primary statements (balance sheet, income statement, statement of changes in equity, cash flow statement) together with their notes, for a single entity.
-_Avoid_: Consolidated statements (reserve "consolidated" for combining a parent and subsidiaries, which is out of scope)
+The four primary statements (statement of financial position, statement of profit or loss, statement of changes in equity, statement of cash flows) together with their notes, for one reporting entity. A group (a parent with subsidiaries) reports from a consolidated trial balance the client provides; only its titles differ ("Consolidated statement of financial position as at …").
+_Avoid_: Consolidated statements for a single entity (reserve "consolidated" for a group's statements; the tool never consolidates), balance sheet, income statement
 
 **Note**:
-A section of the financial statements, beyond the primary statements, that explains a line item or policy in words and supporting tables (e.g. the trade receivables ageing note).
+A section of the financial statements, beyond the primary statements, that explains a line item or policy in words and supporting tables (e.g. the trade receivables ageing note, or the trade and other receivables note breaking the caption into its note lines).
 _Avoid_: Sector, section, disclosure (when meaning the whole note)
 
 **Illustrative set**:
@@ -22,12 +22,20 @@ _Avoid_: Reference template, model accounts, template
 The illustrative set tailored to one client (notes that don't apply removed, client-specific notes added), carried forward from year to year; the client's notes are compared against it and against last year's audited wording.
 _Avoid_: Reference template, template
 
+**Statements template**:
+The firm-configured, versioned layout the client-prepared statements are examined against: the note lines accounts map to and the face caption each rolls up into, the cycle of each line, and every caption of the four primary statements with how its figure is rebuilt (e.g. "IFRS single entity (IAS 1)", version FY2026 v2, modelled on published illustrative sets; see ADR 0004). It is never uploaded per engagement, and each run records the version it used.
+_Avoid_: Template (alone; ambiguous with schedule template and client template), layout, illustrative set (that is the published source)
+
 **Line item**:
-A single caption on a financial statement (e.g. Revenue, Trade receivables).
+A single caption on a financial statement (e.g. Revenue, Trade and other receivables). A caption presented twice, such as Loans and borrowings under non-current and under current liabilities, is two line items, "Loans and borrowings (non-current)" and "Loans and borrowings (current)". In the engine a statement line is a note line; a caption with a single note line (Revenue, Inventories) is both.
 _Avoid_: Account (ambiguous with ledger account), account item, FS item
 
+**Note line**:
+One line of a caption's note as the illustrative sets disclose it (e.g. Trade receivables, Loss allowance, Other receivables and Prepayments in the trade and other receivables note): what a client account is mapped to, rolling up into exactly one face caption. Trade receivables is one note line with two components, gross and the loss allowance, presented as two lines of the note.
+_Avoid_: Sub-line, sub-account, classification (that is a journal line's category in a rollforward)
+
 **Cycle**:
-A group of related line items whose balances are moved by the same transactions, examined together (e.g. the revenue cycle covers Revenue, Trade receivables and their notes, because every credit sale moves both).
+A group of related line items whose balances are moved by the same transactions, examined together (e.g. the revenue cycle covers Revenue, Trade receivables, the impairment loss on trade receivables and their notes, because every credit sale moves them). Every note line of the statements template belongs to exactly one of seven cycles: revenue; purchases and payables; fixed assets; treasury and financing; tax; equity; overheads (so one face caption can span cycles: trade receivables are the revenue cycle's, prepayments the overheads cycle's). The auditor chooses which cycles a run examines (all by default). Only the revenue cycle is examined in depth today, when chosen; every other line gets the shallow check.
 _Avoid_: Account item, area, module
 
 **Accounting policy**:
@@ -85,7 +93,7 @@ The assignment of each column header in an uploaded file to a field of its sched
 _Avoid_: Field mapping, header mapping
 
 **Account mapping**:
-The assignment of each client ledger account to the line item it rolls up into; confirmed by the auditor and carried forward to the client's next engagement.
+The assignment of each client ledger account to the note line it is disclosed in (e.g. 1300 Prepayments → Prepayments), and through it to its face caption; confirmed by the auditor and carried forward to the client's next engagement.
 _Avoid_: Classification, CoA mapping
 
 **Opening balances**:
@@ -117,7 +125,7 @@ The amount by which opening balance plus movements fails to equal the closing ba
 _Avoid_: Gap, variance, break
 
 **Coverage**:
-How deeply each statement line was examined in a run: deep (rebuilt from journals by a cycle's checks), shallow (only opening, movements, closing and TB agreement) or not examined.
+How deeply each note line was examined in a run: deep (rebuilt from journals by a chosen cycle's checks), shallow (only opening, movements, closing and TB agreement) or not examined (no account maps to it).
 _Avoid_: Scope, completeness
 
 **Stop rule**:
@@ -151,7 +159,7 @@ One audit of one client for one reporting year, with its own engagement team, ac
 _Avoid_: Project, job, audit information, client (the client is the audited company, not the audit)
 
 **Preparation**:
-The steps before a run, each confirmed by the auditor: uploading files, column mapping, account mapping, and classifying the journal lines the rules can't place.
+The steps before a run, each confirmed by the auditor: uploading the engagement files, choosing the cycles to examine, uploading the chosen cycles' files, column mapping, account mapping, and (when the revenue cycle is chosen) classifying the journal lines the rules can't place.
 _Avoid_: Setup (setup is opening the engagement), pre-processing
 
 **Completed engagement**:
@@ -186,8 +194,16 @@ _Avoid_: Approver, supervisor
 The inputs every cycle shares: the trial balance, the journal export, the client-prepared statements and last year's audited files.
 _Avoid_: Common files, global files, shared files
 
+**Chosen cycles**:
+The cycles the auditor ticks to examine in an engagement; only their own files are asked for and only they are shown in depth in the results. A cycle not chosen still has its accounts mapped and its lines on the statements, and gets the trial balance check only.
+_Avoid_: Scope, selected areas
+
+**Group engagement**:
+An engagement whose client reports for a group (a parent and its subsidiaries) from a consolidated trial balance; set by the engagement manager, its statements are titled "Consolidated statement of …". Consolidation itself (eliminations, non-controlling interests) is still out of scope.
+_Avoid_: Consolidation (the process), multi-entity
+
 **Journal export**:
-The client's full set of journal lines for the year, possibly delivered as one file per month, which together must cover every month of the reporting year exactly once.
+The client's full set of journal lines for the year, for every account (not only the revenue cycle's), possibly delivered as one file per month, which together must cover every month of the reporting year exactly once; opening balances plus the export's lines must equal the trial balance for every account, and the statement of cash flows is rebuilt from it.
 _Avoid_: GL dump, journals, ledger
 
 **Run**:
@@ -195,8 +211,8 @@ One examination of an engagement started by the auditor after its preparation is
 _Avoid_: Job, execution, pass, check (a check is one test within a run)
 
 **File version**:
-One upload of a file into its slot; a re-upload creates the next version and never deletes or overwrites earlier ones.
-_Avoid_: Revision, replacement, update
+One upload of a file into its slot, versioned between runs only: until a run uses the slot's latest version, a re-upload replaces it (the replaced file is removed); once a run has used it, the next upload becomes a new version and the used one is kept forever with that run. Additional resources accumulate and are never replaced.
+_Avoid_: Revision, update
 
 **Disposition**:
 The preparer's recorded conclusion on one flag or fluctuation: corrected by client, explained and not a misstatement (with note and source), or possible misstatement carried to the summary.
@@ -211,6 +227,10 @@ _Avoid_: Approval, review (review is the activity; sign-off is its recorded outc
 **Fluctuation**:
 The change in a line item's balance from last year's audited figure to this year's; one that exceeds both the percentage and the amount threshold needs an explanation from the auditor, but is not a difference and never triggers the stop rule.
 _Avoid_: Difference, variance, movement (movement is a rollforward category)
+
+**Change analysis**:
+The run's initial analytical review of every line item against last year's audited figure, computed by code from the trial balances, the journals, the rollforwards and last year's monthly postings: what drove each change (accounts, movements, the largest and unusual journal entries, months, key ratios such as receivable days), a one-sentence summary with the amounts, and the procedures to look deeper with. It points the auditor's work and never triggers the stop rule; agents may narrate it but never recompute it.
+_Avoid_: Variance analysis, flux analysis, AI analysis
 
 **Presentation unit**:
 The unit the client-prepared statements are presented in (e.g. whole currency units or thousands); rebuilt figures are rounded to it and must then equal the presented amounts exactly.

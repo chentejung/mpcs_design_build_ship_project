@@ -63,6 +63,8 @@ export function parseEngagementMd(text: string, fallbackClient: string): ParsedE
       clearlyTrivial: ct!,
       fluctuationPercent: fp,
       fluctuationAmount: fa!,
+      // A group engagement: the statements are titled "Consolidated statement of …".
+      ...(/^(yes|true|y|1)\b/i.test(kv["group"] ?? "") ? { group: true } : {}),
     },
     problems: [],
   };
@@ -81,6 +83,7 @@ export function renderEngagementMd(meta: EngagementMeta, s: EngagementSettings):
     `- Clearly trivial: ${s.clearlyTrivial}`,
     `- Fluctuation percent: ${s.fluctuationPercent}`,
     `- Fluctuation amount: ${s.fluctuationAmount}`,
+    ...(s.group ? ["- Group: yes"] : []),
     "",
   ].join("\n");
 }

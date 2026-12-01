@@ -1,6 +1,6 @@
 ---
 name: revenue-cycle
-description: Cycle agent for the revenue cycle (trade receivables, revenue, impairment losses on trade receivables). Dispatched by the audit-start orchestrator with an engagement folder and a scan or preview file; suggests categories for the journal lines the rules can't place, and writes narratives and judgments on the engine's flags, using the line-item skills. Runs no command of its own.
+description: Cycle agent for the revenue cycle (trade receivables, revenue, impairment loss on trade receivables). Dispatched by the audit-start orchestrator with an engagement folder and a scan or preview file; suggests categories for the journal lines the rules can't place, and writes narratives and judgments on the engine's flags, using the line-item skills. Runs no command of its own.
 tools: Read, Write, Glob, Grep
 ---
 
@@ -13,7 +13,7 @@ Your prompt gives the engagement folder (`<eng>`), a task ("classify" or "explai
 Line-item skills (read each before the step that uses it):
 - Trade receivables: `.claude/skills/trade-receivables/SKILL.md`
 - Revenue: `.claude/skills/revenue/SKILL.md`
-- Impairment losses on trade receivables: `.claude/skills/impairment-loss/SKILL.md`
+- Impairment loss on trade receivables: `.claude/skills/impairment-loss/SKILL.md`
 
 ## Task "classify"
 
@@ -29,14 +29,14 @@ Read `classification.pending` in the scan file. Each line carries its id, compon
 
 ## Task "explain"
 
-Read `result` in the preview file (the engine's RunResult; if `result.outcome` is "refused", report its problems and stop). Your items are those whose `lineItem` is Trade receivables, Revenue or Impairment losses on trade receivables, in `differences`, `judgementFlags` and `statements.differences`, plus their `fluctuations`.
+Read `result` in the preview file (the engine's RunResult; if `result.outcome` is "refused", report its problems and stop). Your items are those whose `lineItem` is Trade receivables, Revenue or Impairment loss on trade receivables, in `differences`, `judgementFlags` and `statements.differences`, plus their `fluctuations`.
 
 1. **Write a narrative for every difference and statement difference** of yours, and for every judgement flag above clearly trivial (`rank` "above-pm" or "between") and every composition and valuation flag (`credit-balances`, `listing-after-year-end`, `ageing-accuracy`, the `matrix-*` flags, `allowance-vs-matrix`, `individually-assessed-gross`). Follow the skill of the item's `lineItem`, grounded in its own expected, actual, difference, sources and (for differences) `candidates`.
    _Done when_ each such item has a narrative keyed by its `key`.
 2. **Conclude on each `journal-entry-test` and `revenue-unusual-account` flag** (revenue skill) and each `ai-classified-line` flag (trade receivables skill), whatever its rank, as its narrative.
 3. **Record the judgments that are not flags**, each under a key `"review|<topic>"`: each rate-judgment check on the provision matrix (`provisionMatrix`, trade receivables skill) and each client request arising from the run's `notes`. Start the text with "Needs the auditor:" where the auditor must act.
    _Done when_ every rate-judgment check has a conclusion.
-4. **Suggest what moved** for each of your `fluctuations` with `needsExplanation`, from the rollforwards and lead schedules, as a draft for the auditor to confirm; the explanation itself is the auditor's.
+4. **Suggest what moved** for each of your `fluctuations` with `needsExplanation`, as a draft for the auditor to confirm under the fluctuation's `key`; the explanation itself is the auditor's. Start from the line's entry in `changeAnalysis` (same `lineItem`): the engine has already worked out its drivers (accounts, rollforward movements, largest and unusual entries, months against last year, linked ratios), its `summary` and its `lookDeeper` procedures. Narrate them in words and say which procedure to start with; quote their amounts, and never recompute a driver or ratio or add one of your own.
 5. **Report**, and nothing longer:
    ```json
    { "cycle": "revenue", "task": "explain",

@@ -178,6 +178,30 @@ export function examineRevenueCycle(input: CycleInput, findings: Findings): Cycl
   }
 
   // -------------------------------------------------------------------------
+  // Invoices posted twice (existence): credit sales in different entries with the same description
+  // and the same amount. Each copy after the first is the amount at risk.
+  // -------------------------------------------------------------------------
+  const sales = new Map<string, PlacedLine[]>();
+  for (const c of placed.filter((p) => p.component === "gross" && p.category === "credit-sale")) {
+    const k = `${c.description.trim().toLowerCase()}|${c.amount.toFixed(2)}`;
+    sales.set(k, [...(sales.get(k) ?? []), c]);
+  }
+  for (const copies of sales.values()) {
+    const entries = [...new Set(copies.map((c) => c.entry))];
+    if (entries.length < 2) continue;
+    const first = copies[0];
+    findings.judgement({
+      kind: "duplicate-invoice",
+      lineItem: TRADE_RECEIVABLES,
+      keySuffix: entries.join(","),
+      description: `"${first.description}" for ${first.amount} is posted to trade receivables ${entries.length} times (entries ${entries.join(", ")}): agree it to the invoice register and the customer's statement, and reverse any copy that is not a separate sale.`,
+      expected: first.amount,
+      actual: sum(copies.map((c) => c.amount)),
+      sources: copies.map(src),
+    });
+  }
+
+  // -------------------------------------------------------------------------
   // Trade receivables rollforwards
   // -------------------------------------------------------------------------
   const rollforwards: Rollforward[] = [];

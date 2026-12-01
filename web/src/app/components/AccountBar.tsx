@@ -30,10 +30,14 @@ export function AccountBar() {
   if (!profile) return null;
   return (
     <div className="flex items-center gap-3 text-sm">
-      <span className="text-slate-600">
-        {profile.full_name || profile.email} · Employee ID {profile.employee_id}
+      <span className="text-navy-100">
+        <span className="font-medium text-white">{profile.full_name || profile.email}</span> · Employee ID {profile.employee_id}
       </span>
-      <button type="button" onClick={logOut} className="rounded-md border border-slate-300 px-2 py-1 hover:bg-slate-50">
+      <button
+        type="button"
+        onClick={logOut}
+        className="inline-flex items-center rounded-md border border-navy-500 bg-transparent px-3 py-1.5 text-sm font-medium text-white transition-colors hover:border-white hover:bg-navy-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900"
+      >
         Log out
       </button>
     </div>

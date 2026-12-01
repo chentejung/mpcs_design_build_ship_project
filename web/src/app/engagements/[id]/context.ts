@@ -3,6 +3,8 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { getEngagement } from "@/lib/platform/engagements";
 import { getPreparation } from "@/lib/platform/preparation";
+import { preparationSteps } from "@/lib/platform/progress";
+import { versionUse } from "@/lib/platform/workspace";
 
 /** The signed-in auditor's view of one engagement; 404 when row-level security hides it. */
 export const loadEngagement = cache(async (id: string) => {
@@ -34,4 +36,16 @@ export const loadRuns = cache(async (id: string) => {
     .eq("engagement_id", id)
     .order("number", { ascending: false });
   return (data ?? []) as RunRow[];
+});
+
+/** Which runs used each file version (version id → run numbers). */
+export const loadVersionUse = cache(async (id: string) => {
+  const { supabase } = await loadEngagement(id);
+  return versionUse(supabase, id);
+});
+
+/** The step bar's states, worked out once per request for the layout and the Previous / Next buttons. */
+export const loadSteps = cache(async (id: string) => {
+  const [prep, runs] = await Promise.all([loadPreparation(id), loadRuns(id)]);
+  return preparationSteps(prep, runs.length, runs[0] ?? null);
 });

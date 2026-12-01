@@ -5,7 +5,7 @@ description: Line-item skill for trade receivables and the loss allowance under 
 
 # Trade receivables
 
-The judgment for the **trade receivables** line item: gross receivables plus the loss allowance (`CONTEXT.md`). The revenue cycle agent uses this skill on the files the orchestrator gives it: the scan (journal lines to classify) and the preview or `run.json` (the engine's result); the auditor may also use it directly. Every amount comes from those files, which the engine in `web/src/lib/engine` computed; you classify, explain and conclude.
+The judgment for the **trade receivables** line item: gross receivables plus the loss allowance (`CONTEXT.md`). It is a note line of the face caption Trade and other receivables, beside Other receivables and Prepayments (statements template FY2026 v2, ADR 0004); flags and rollforwards name the note line "Trade receivables", the statements comparison the face caption. Prepayments and other receivables are not yours: they are the overheads cycle's note lines, and a misclassification between them and trade receivables does not change the face caption, only the note. The revenue cycle agent uses this skill on the files the orchestrator gives it: the scan (journal lines to classify) and the preview or `run.json` (the engine's result); the auditor may also use it directly. Every amount comes from those files, which the engine in `web/src/lib/engine` computed; you classify, explain and conclude.
 
 Reference, read when a section points to it:
 - [references/ifrs-rules.md](references/ifrs-rules.md): composition, recognition, measurement, derecognition, presentation and disclosure, effective dates.

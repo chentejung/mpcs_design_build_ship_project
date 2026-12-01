@@ -29,10 +29,10 @@ The engagement folder is the auditor's argument, or the only folder under `engag
 2. **Resolve mappings.** Put to the auditor, in one batch: each `columnProposals` item (the proposed template column → header pairs, plus its `unmatchedHeaders` and `missingFields`), and each `accountMapping.pending` account with its suggestion, or your own proposal from the account name where the rules had none (e.g. "Provision for doubtful debts" → Trade receivables, loss allowance). Every Trade receivables account needs a component. Write the confirmed answers to the `columnMapFile` named in the proposal and to `shared/account-map.json` (with `"confirmed": true`), then scan again.
    _Done when_ the scan shows no column problems and no pending accounts.
 
-3. **Classify journal lines.** When `classification.pending` is not empty, launch the cycle agent named in `cycles[].agent` (`subagent_type`) with the task "classify", the engagement folder and the scan file. Put its suggestions to the auditor in one batch, showing for each line its entry, date, description, amount, the other side of the entry, the suggestion and its reasoning. Record each answer in `revenue/trade-receivables/confirmations.json` with the agent's `suggestion` and `reasoning`; a line the auditor defers gets `"category": "deferred"` and stays in Unclassified. Scan again.
+3. **Classify journal lines.** When `classification.pending` is not empty, launch the cycle agent named in `cycles[].agent` (`subagent_type`) with the task "classify", the engagement folder and the scan file. Put its suggestions to the auditor in one batch, showing for each line its entry, date, description, amount, the other side of the entry, the suggestion and its reasoning. When the scan gives a line the engine's own `suggestion` (receivables moved in from a suspense account get `reclassification`), show it as the rule's proposal with its `reason`, before the agent's. Record each answer in `revenue/trade-receivables/confirmations.json` with the agent's `suggestion` and `reasoning`; a line the auditor defers gets `"category": "deferred"` and stays in Unclassified. Scan again.
    _Done when_ the scan's `ready` is true, or every `refusal` problem has been put to the auditor and they chose to run anyway (the run is then recorded as refused, naming the problems).
 
-4. **Preview and narratives.** `$A preview <eng> --out <eng>/drafts/preview.json` (it records nothing). In one message, launch each cycle agent with the task "explain", the engagement folder and the preview file. Meanwhile write a narrative yourself for every item no cycle owns: `trial-balance-out-of-balance`, `unbalanced-entry` and `shallow-rebuilt-vs-tb` differences, and statement differences on lines outside the revenue cycle (two sentences: what disagrees, the likeliest cause from its sources, the next procedure). Merge everything into `<eng>/drafts/narratives.json` as `{ "<key>": "<narrative>" }`, with the cycle agents' judgments that are not flags under `"review|<topic>"` keys.
+4. **Preview and narratives.** `$A preview <eng> --out <eng>/drafts/preview.json` (it records nothing). In one message, launch each cycle agent with the task "explain", the engagement folder and the preview file. Meanwhile write a narrative yourself for every item no cycle owns: `trial-balance-out-of-balance`, `unbalanced-entry` and `shallow-rebuilt-vs-tb` differences, `suspense-balance` flags (a suspense account not cleared at the year-end: say what the balance most likely is and that it must be cleared before the statements are final), and statement differences on lines outside the revenue cycle (two sentences: what disagrees, the likeliest cause from its sources, the next procedure). Merge everything into `<eng>/drafts/narratives.json` as `{ "<key>": "<narrative>" }`, with the cycle agents' judgments that are not flags under `"review|<topic>"` keys.
    _Done when_ every difference, every statement difference and every judgement flag above clearly trivial has a narrative.
 
 5. **Run.** `$A run <eng> --narratives <eng>/drafts/narratives.json`. It records `runs/<run-id>/` (`run.json`, `flags.md`, `workpapers.xlsx`), refreshes `status.html` without live mode, and prints the outcome and counts. If it reports narrative keys the run does not have, the files changed since the preview: go back to step 4.
@@ -41,13 +41,14 @@ The engagement folder is the auditor's argument, or the only folder under `engag
    - the outcome: refused (with its problems), stopped by the stop rule, or statements examined;
    - the number of differences, statement differences and judgement flags in each rank;
    - one line per difference, statement difference and judgement flag above clearly trivial: line item, difference, explanation;
-   - fluctuations needing explanation, information to request from the client (the run's notes and the agents' requests), judgments that need attention and coverage gaps.
+   - fluctuations needing explanation, information to request from the client (the run's notes and the agents' requests), judgments that need attention and coverage gaps;
+   - the change analysis: for each entry of `changeAnalysis` with `needsExplanation` (they come first), its `summary` and `lookDeeper` as written, then any `ratios` whose `comment` points to a procedure. The engine computed every amount, driver and sentence there (ADR 0001); quote them, and never recompute or extend them.
 
    Point them to the status page and to `workpapers.xlsx` for the full workpapers.
    _Done when_ the auditor has the outcome and every item listed above.
 
 7. **Decisions and adjustments**, when the auditor accepts or rejects flags or explains fluctuations:
-   - record each decision in `dispositions.json` (decision, reason, run; a rejection needs a reason; a fluctuation's explanation goes in the reason, with its source);
+   - record each decision in `dispositions.json` (decision, reason, run; a rejection needs a reason; a fluctuation's explanation goes in the reason, with its source; the change analysis's drivers are a starting point, not the explanation);
    - for an accepted flag that a journal entry corrects, draft a balanced proposed adjustment: suggest the accounts, take the amount from the flag's difference in `run.json`, and show it to the auditor;
    - on confirmation, write the entries to `<eng>/drafts/adjustments.json` and pass them to `$A adjust add <eng> <eng>/drafts/adjustments.json`; relay any warning it prints;
    - an accepted statement difference is a presentation correction and needs no entry.
@@ -61,7 +62,7 @@ When the auditor asks where the engagement stands ("audit status"), run `$A stat
 
 ## Adding a cycle
 
-A cycle's checks belong in the engine: its statement lines in `catalogue.ts`, its upload slots in `templates.ts`, a cycle module like `revenueCycle.ts` called from `examine.ts`, and its slots and folders in `web/src/lib/folder/layout.ts` (`SLOT_PATHS`, `CYCLES`). Then add a cycle agent in `.claude/agents/<agent>.md` and one line-item skill per line item. The orchestrator steps do not change. Line items no cycle examines get the engine's shallow check.
+A cycle's checks belong in the engine: its note lines (what accounts map to, each under its face caption) in `catalogue.ts`, its upload slots in `templates.ts`, a cycle module like `revenueCycle.ts` called from `examine.ts`, and its slots and folders in `web/src/lib/folder/layout.ts` (`SLOT_PATHS`, `CYCLES`). Then add a cycle agent in `.claude/agents/<agent>.md` and one line-item skill per line item. The orchestrator steps do not change. Line items no cycle examines get the engine's shallow check.
 
 ## Testing
 

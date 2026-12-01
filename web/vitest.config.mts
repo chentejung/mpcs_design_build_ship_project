@@ -9,7 +9,7 @@ export default defineConfig({
     projects: [
       {
         resolve: { alias },
-        test: { name: "unit", environment: "node", include: ["src/**/*.test.ts"], exclude: ["src/**/*.db.test.ts"] },
+        test: { name: "unit", environment: "node", include: ["src/**/*.test.ts", "src/**/*.test.tsx"], exclude: ["src/**/*.db.test.ts"] },
       },
       {
         // Access tests against the local Supabase stack (`npx supabase start`).

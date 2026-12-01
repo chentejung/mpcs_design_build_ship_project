@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { AuthCard, Field, Message, notConfigured, Submit } from "../components/AuthCard";
+import { linkClass } from "../components/ui";
 
 export default function LoginPage() {
   const [busy, setBusy] = useState(false);
@@ -36,7 +37,7 @@ export default function LoginPage() {
             New here? Accounts are by invitation: ask your firm admin.
           </p>
           <p>
-            <Link className="text-blue-700 underline" href="/reset-password">Forgot your password?</Link>
+            <Link className={linkClass} href="/reset-password">Forgot your password?</Link>
           </p>
         </>
       }

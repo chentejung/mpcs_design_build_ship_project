@@ -115,18 +115,41 @@ Numbers quoted in the notes and wording checks against the client template come 
 
 ## Demo for the fair
 - One firm. **Carol** is the firm admin.
-- **Alice** manages Harbour Trading (clean sample) and is a preparer on Bayside Co (the messy sample, renamed). **Bob** is on Bayside only.
-- Each client has a seeded completed FY2025 engagement, so the opening-balance pull is visible.
+- **Alice** manages Harbour Trading (clean sample) and Meridian Group (group). She is a preparer on Bayside Co (the messy sample, renamed) and the reviewer on Northwind Foods.
+- **Bob** manages Bayside and Northwind, and prepares on Meridian. He is not on Harbour.
+- Harbour, Bayside and Meridian have a seeded completed FY2025 engagement, so the opening-balance pull is visible. Northwind is a first year: its opening balances come from uploaded prior-year files.
 - What the demo shows:
   - Bob can't see Harbour at all.
   - Harbour passes the stop rule, and the statements comparison finds the transposed Revenue figure (−18,000).
   - Bayside stops and lists every difference.
+- Two richer cases (details, expected results and sources in `docs/demo-cases.md`; upload files in `web/demo-files/<client>/`):
+  - **Meridian Group plc**, a group modelled on Macfarlane Group PLC's 2023 consolidated statements. Alice manages and Bob prepares; FY2025 is completed.
+    - Click: log in as Bob, open Meridian FY2026 and keep every cycle.
+    - Upload the TB, the 12 monthly journal files, the statements and the four revenue-cycle files.
+    - The account mapping is carried forward (69 accounts): confirm it.
+    - Classify the one line no rule places, the Larkfield contra: accept the AI's "Reclassification". Picking it by hand works too, but then the AI-confirmed flag doesn't appear. Then run.
+    - Notice: every title reads "Consolidated statement of …".
+    - Notice: the run stops on 5 differences. An FX revaluation is in the TB but not in the journals (4,430 on receivables and other income), and the aged listing holds a January credit note (−15,760).
+    - Notice: 10 judgement flags, ranked. A round 250,000 revenue accrual on 31 December and a duplicate invoice (229,910) are above performance materiality. Below it come the 29 December cut-off invoice, the outdated over-90-days rate (−22,752), suspense, a credit balance and the AI-confirmed contra.
+    - Notice: the change analysis tells the story. Revenue is up 18.0% while receivable days go from 41 to 57, December is 538,150 above last December, there is a new 2.5m term loan and a new 1.85m distribution-centre lease.
+  - **Northwind Foods Ltd**, a first-year client. Bob manages and Alice reviews; there is no FY2025 engagement.
+    - Click: log in as Bob and open Northwind FY2026; opening balances show as pending.
+    - Upload `prior-year-tb.xlsx` and `prior-year-statements.docx` with this year's files.
+    - Confirm the suggested mapping: every account is suggested from the TB's line-item column. Then run.
+    - Notice: the stop rule passes, so the statements are examined, and the statements are "audited".
+    - Notice: the comparison finds 7 presentation errors.
+      - Gross profit doesn't cast (+10,000).
+      - The 2025 comparatives for distribution and administrative costs are last year's draft (±14,600).
+      - The provision is presented inside trade and other payables (±28,000).
+      - A 30 December purchase is left out of investing cash flows, so closing cash on the cash flow doesn't agree with the balance sheet (+14,800).
+    - Notice: 3 flags (a cut-off invoice, a credit balance, a mis-aged invoice). The analysis shows the gross margin falling from 29% to 26%.
+    - Sign-off is Alice's, the reviewer, once every flag has a disposition; Bob prepared the run, so he cannot sign it off.
 - Say during the demo:
   - Accounts exist only by invitation. The demo cast was created directly by the seed script, so no emails are sent today.
   - Invitation and password-reset emails aren't live yet: Supabase needs our own email sender (custom SMTP) before it lets us use the branded templates in `web/supabase/templates`. That comes after Dec 1.
 
 ## Evaluation
-- The answer-key checks for the clean and messy engagements run in `vitest` against the engine: the right flags, no false flags, and the stop rule firing exactly when it should under exact match.
+- The answer-key checks for all four engagements (Harbour, Bayside, Meridian, Northwind) run in `vitest` against the engine and through the folder CLI (`audit fixtures`, `run`, `check`): the right flags, no false flags, and the stop rule firing exactly when it should under exact match.
 - RLS tests for each role and for cross-team access.
 - Classification and mapping accuracy measured against the synthetic answer keys.
 

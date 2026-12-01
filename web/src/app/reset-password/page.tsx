@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { AuthCard, Field, Message, notConfigured, Submit } from "../components/AuthCard";
+import { linkClass } from "../components/ui";
 
 export default function ResetPasswordPage() {
   const [busy, setBusy] = useState(false);
@@ -30,7 +31,7 @@ export default function ResetPasswordPage() {
       title="Reset your password"
       footer={
         <p>
-          <Link className="text-blue-700 underline" href="/login">Back to log in</Link>
+          <Link className={linkClass} href="/login">Back to log in</Link>
         </p>
       }
     >

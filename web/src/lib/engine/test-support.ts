@@ -6,10 +6,13 @@ import type { EngagementInput, RunRefused, RunResult, UploadedFile } from "./typ
 
 const cache = new Map<string, Promise<Fixture>>();
 
-/** A fixture, built once per variant and unit (tests must not mutate it; use withFixture to vary). */
-export function fixture(variant: FixtureVariant, presentationUnit: 1 | 1000 = 1): Promise<Fixture> {
-  const key = `${variant}-${presentationUnit}`;
-  if (!cache.has(key)) cache.set(key, buildFixture(variant, { presentationUnit }));
+/**
+ * A fixture, built once per variant and unit (tests must not mutate it; use withFixture to vary).
+ * Without a unit, the variant's own: whole units, except Meridian (thousands).
+ */
+export function fixture(variant: FixtureVariant, presentationUnit?: 1 | 1000): Promise<Fixture> {
+  const key = `${variant}-${presentationUnit ?? "own"}`;
+  if (!cache.has(key)) cache.set(key, buildFixture(variant, presentationUnit ? { presentationUnit } : {}));
   return cache.get(key)!;
 }
 

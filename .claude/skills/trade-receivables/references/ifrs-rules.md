@@ -73,7 +73,7 @@ Profit or loss:
 - Under IFRS 18, impairment on trade receivables normally falls in the **operating** category.
 
 Cash flows:
-- Change in trade receivables within operating activities (indirect method). Under IFRS 18 the reconciliation starts from operating profit, not profit or loss.
+- Change in trade receivables within operating activities (indirect method); the template presents it within "Change in trade and other receivables". Under IFRS 18 the reconciliation starts from operating profit, not profit or loss.
 
 Notes:
 - Accounting policy for receivables and ECL (classification, simplified approach, write-off policy).

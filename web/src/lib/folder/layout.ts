@@ -13,6 +13,7 @@ export const SLOT_PATHS: Record<SlotId, string> = {
   arSchedule: "revenue/trade-receivables/schedule.xlsx",
   provisionMatrix: "revenue/trade-receivables/provision-matrix.xlsx",
   revenueSchedule: "revenue/revenue/schedule.xlsx",
+  additional: "shared/additional",
 };
 
 /** Slots in the order the scan reports them. The prior-year files are required in a folder: there is no completed engagement to pull opening balances from. */
@@ -49,7 +50,7 @@ export const CYCLES = [
     lineItems: [
       { name: "Trade receivables", folder: "revenue/trade-receivables", skill: "trade-receivables", slots: ["agedListing", "arSchedule", "provisionMatrix"] as SlotId[] },
       { name: "Revenue", folder: "revenue/revenue", skill: "revenue", slots: ["revenueSchedule"] as SlotId[] },
-      { name: "Impairment losses on trade receivables", folder: "revenue/impairment-loss", skill: "impairment-loss", slots: [] as SlotId[] },
+      { name: "Impairment loss on trade receivables", folder: "revenue/impairment-loss", skill: "impairment-loss", slots: [] as SlotId[] },
     ],
   },
 ];

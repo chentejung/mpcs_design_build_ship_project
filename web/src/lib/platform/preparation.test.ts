@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { SLOT_TEMPLATES, type SlotId } from "@/lib/engine";
 import { CLASSIFYING_CYCLE, cycleFiles, examinedCycles, normaliseCycles } from "./cycles";
-import { fileSteps, isRequired, slotsInPlay, targetGroups, type OpeningState } from "./preparation";
+import { fixture } from "@/lib/engine/test-support";
+import { accountRowsFor, fileSteps, isRequired, slotsInPlay, targetGroups, type OpeningState } from "./preparation";
 import { noteComposition } from "./notes";
 import type { FileVersion } from "./workspace";
 
@@ -108,5 +109,22 @@ describe("the note composition on the account mapping", () => {
       ],
       unmapped: [{ account: "9999", name: "Suspense" }],
     });
+  });
+});
+
+describe("the account mapping rows", () => {
+  it("lists the accounts on last year's uploaded trial balance that this year's no longer has, so the opening balances can be built", async () => {
+    // Northwind's non-current bank loan (2350) is wholly current by FY2026: it is on last year's TB only.
+    const f = await fixture("first-year");
+    const onCurrent = accountRowsFor({ currentTb: f.files.currentTb! }, f.columnMaps, {}).map((r) => r.account);
+    expect(onCurrent).not.toContain("2350");
+    const savedSoFar = Object.fromEntries(Object.entries(f.accountMap).filter(([a]) => onCurrent.includes(a)));
+
+    const rows = accountRowsFor({ currentTb: f.files.currentTb!, priorYearTb: f.priorFiles.priorYearTb }, f.columnMaps, savedSoFar);
+
+    expect(rows.find((r) => r.account === "2350")).toEqual({ account: "2350", name: "Bank loan - due after one year", target: "Bank loans (non-current)", source: "rule" });
+    expect(rows.filter((r) => r.account !== "2350").every((r) => r.source === "confirmed")).toBe(true);
+    expect(new Set(rows.map((r) => r.account)).size).toBe(rows.length);
+    expect(rows.map((r) => r.account)).toEqual([...rows.map((r) => r.account)].sort());
   });
 });

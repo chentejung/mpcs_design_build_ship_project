@@ -30,6 +30,12 @@ describe("a confirmable step's status", () => {
     expect(stepStatus({ unlocked: true, resolved: true, confirmation: c, basis, previousConfirmedAt: "2026-11-30T09:00:00Z" })).toBe("done");
   });
 
+  it("is redo when it shows a choice its confirmation never saved", () => {
+    const c = confirmed("accounts", basis, "2026-11-30T10:00:00Z");
+    expect(stepStatus({ unlocked: true, resolved: true, confirmation: c, basis, saved: false })).toBe("redo");
+    expect(stepStatus({ unlocked: true, resolved: true, confirmation: null, basis, saved: false })).toBe("review");
+  });
+
   it("is locked until the previous step is done, unless it was confirmed before (then redo)", () => {
     expect(stepStatus({ unlocked: false, resolved: false, confirmation: null, basis })).toBe("locked");
     expect(stepStatus({ unlocked: false, resolved: false, confirmation: confirmed("accounts", basis, "2026-11-30T10:00:00Z"), basis })).toBe("redo");

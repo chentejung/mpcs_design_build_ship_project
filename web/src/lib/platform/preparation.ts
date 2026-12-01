@@ -9,6 +9,7 @@ import {
   SLOT_TEMPLATES,
   suggestAccountMapping,
   targetOfMapping,
+  type AccountMap,
   type AccountMapping,
   type ColumnMaps,
   type Problem,
@@ -114,11 +115,13 @@ const sameBasis = (a: string[], b: string[]) => {
 
 /**
  * A confirmable step's status. A confirmation is current when it was made against today's newest
- * file versions and no earlier than the previous step's confirmation.
+ * file versions, no earlier than the previous step's confirmation, and saved every choice the step
+ * now shows (`saved: false` when a row has no saved choice, e.g. one this step did not list then).
  */
-export function stepStatus(o: { unlocked: boolean; resolved: boolean; confirmation: StepConfirmation | null; basis: string[]; previousConfirmedAt?: string | null }): StepStatus {
+export function stepStatus(o: { unlocked: boolean; resolved: boolean; confirmation: StepConfirmation | null; basis: string[]; previousConfirmedAt?: string | null; saved?: boolean }): StepStatus {
   const c = o.confirmation;
-  const current = !!c && sameBasis(c.basis, o.basis) && (!o.previousConfirmedAt || Date.parse(c.confirmed_at) >= Date.parse(o.previousConfirmedAt));
+  const current =
+    !!c && o.saved !== false && sameBasis(c.basis, o.basis) && (!o.previousConfirmedAt || Date.parse(c.confirmed_at) >= Date.parse(o.previousConfirmedAt));
   if (!o.unlocked) return c ? "redo" : "locked";
   if (o.resolved) return current ? "done" : c ? "redo" : "review";
   return c ? "redo" : "todo";
@@ -149,6 +152,28 @@ export function targetOf(m: AccountMapping): string {
 
 export function mappingOf(target: string): AccountMapping {
   return mappingOfTarget(target) ?? { lineItem: target };
+}
+
+/**
+ * The account mapping step's rows: every account on the current trial balance and, when the opening
+ * balances come from last year's uploaded trial balance, every account on it too. An account cleared
+ * during the year (e.g. a loan now wholly due within one year) is on last year's TB only, and the
+ * opening balances can't be built until it is mapped. Sorted by account; a row's source is
+ * "confirmed" when the client's saved mapping holds it.
+ */
+export function accountRowsFor(tbs: { currentTb: UploadedFile; priorYearTb?: UploadedFile }, columnMaps: ColumnMaps, accountMap: AccountMap): AccountRow[] {
+  const rows = new Map<string, AccountRow>();
+  for (const slot of ["currentTb", "priorYearTb"] as const) {
+    const tb = tbs[slot];
+    if (!tb) continue;
+    const s = suggestAccountMapping(tb, { columnMap: columnMaps[slot], carriedForward: accountMap });
+    const found: AccountRow[] = [
+      ...s.suggestions.map((x) => ({ account: x.account, name: x.name, target: targetOf(x), source: (x.rule === "carried-forward" ? "confirmed" : "rule") as AccountRow["source"] })),
+      ...s.unmapped.map((u) => ({ account: u.account, name: u.name, target: null, source: null })),
+    ];
+    for (const r of found) if (!rows.has(r.account)) rows.set(r.account, r);
+  }
+  return [...rows.values()].sort((a, b) => a.account.localeCompare(b.account));
 }
 
 /**
@@ -232,14 +257,10 @@ export async function getPreparation(db: SupabaseClient, engagement: { id: strin
   const columns = { status: columnsStatus, resolved: columnsResolved, confirmation: columnsConfirmation, slots: columnSlots };
   const columnsDone = columnsStatus === "done";
 
-  // Account mapping: every account on the current trial balance.
+  // Account mapping: every account on the current trial balance, and on last year's uploaded one.
   let accountRows: AccountRow[] = [];
   if (downloaded.currentTb && columnsDone) {
-    const s = suggestAccountMapping(downloaded.currentTb[0], { columnMap: columnMaps.currentTb, carriedForward: accountMap });
-    accountRows = [
-      ...s.suggestions.map((x) => ({ account: x.account, name: x.name, target: targetOf(x), source: (x.rule === "carried-forward" ? "confirmed" : "rule") as AccountRow["source"] })),
-      ...s.unmapped.map((u) => ({ account: u.account, name: u.name, target: null, source: null })),
-    ].sort((a, b) => a.account.localeCompare(b.account));
+    accountRows = accountRowsFor({ currentTb: downloaded.currentTb[0], priorYearTb: downloaded.priorYearTb?.[0] }, columnMaps, accountMap);
   }
   const accountsConfirmation = confirmations.accounts ?? null;
   const accountsResolved = columnsDone && accountRows.length > 0 && accountRows.every((r) => r.target);
@@ -249,6 +270,8 @@ export async function getPreparation(db: SupabaseClient, engagement: { id: strin
     confirmation: accountsConfirmation,
     basis,
     previousConfirmedAt: columnsConfirmation?.confirmed_at,
+    // Confirming saves every row; a row still unsaved (e.g. listed since) needs confirming again.
+    saved: accountRows.every((r) => r.source === "confirmed"),
   });
   const accounts = { status: accountsStatus, resolved: accountsResolved, confirmation: accountsConfirmation, rows: accountRows, targets: accountTargets() };
   const accountsDone = accountsStatus === "done";

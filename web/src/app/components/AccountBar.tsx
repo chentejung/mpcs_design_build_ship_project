@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { secondaryButtonClass } from "./ui";
 
 type Profile = { full_name: string; employee_id: string; email: string };
 
@@ -31,10 +30,14 @@ export function AccountBar() {
   if (!profile) return null;
   return (
     <div className="flex items-center gap-3 text-sm">
-      <span className="text-slate-700">
-        {profile.full_name || profile.email} · Employee ID {profile.employee_id}
+      <span className="text-navy-100">
+        <span className="font-medium text-white">{profile.full_name || profile.email}</span> · Employee ID {profile.employee_id}
       </span>
-      <button type="button" onClick={logOut} className={secondaryButtonClass}>
+      <button
+        type="button"
+        onClick={logOut}
+        className="inline-flex items-center rounded-md border border-navy-500 bg-transparent px-3 py-1.5 text-sm font-medium text-white transition-colors hover:border-white hover:bg-navy-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900"
+      >
         Log out
       </button>
     </div>

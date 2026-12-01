@@ -14,6 +14,15 @@ export type FileVersion = {
 
 type Source = "rule" | "ai" | "manual";
 
+/** The content type each accepted upload is stored with; the bucket accepts only these (migration 0012). */
+export const UPLOAD_TYPES: Record<string, string> = {
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pdf: "application/pdf",
+};
+
+const uploadType = (name: string) => UPLOAD_TYPES[name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
+
 function fail(error: { message: string } | null) {
   if (error) throw new Error(error.message);
 }
@@ -31,7 +40,7 @@ export async function uploadFiles(db: SupabaseClient, engagementId: string, slot
   for (const f of files) {
     const path = `${folder}/${f.name.replace(/[^\w.\- ]+/g, "_")}`;
     const bytes = f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data);
-    const { error } = await db.storage.from(BUCKET).upload(path, bytes, { contentType: "application/octet-stream" });
+    const { error } = await db.storage.from(BUCKET).upload(path, bytes, { contentType: uploadType(f.name) });
     fail(error);
     stored.push({ name: f.name, path, size: bytes.byteLength });
   }

@@ -26,6 +26,12 @@ const touch = () => {
 
 const server = http.createServer((req, res) => {
   touch();
+  // Only this machine's own addresses: a web page that rebinds its domain to 127.0.0.1 (DNS
+  // rebinding) sends its own Host header, so it can't read the engagement's files.
+  if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host ?? "")) {
+    res.writeHead(403, { "content-type": "text/plain" }).end("Forbidden");
+    return;
+  }
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.writeHead(405).end();
     return;

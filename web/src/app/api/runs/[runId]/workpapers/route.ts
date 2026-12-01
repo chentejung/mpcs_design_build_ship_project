@@ -7,6 +7,8 @@ export async function GET(_: Request, ctx: RouteContext<"/api/runs/[runId]/workp
   const { runId } = await ctx.params;
   const supabase = await createClient();
   if (!supabase) return new Response("Sign in first.", { status: 401 });
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return new Response("Sign in first.", { status: 401 });
   const { data: run } = await supabase
     .from("runs")
     .select("number, started_at, started_by, outcome, result, engagement:engagements(reporting_year, client:clients(name))")

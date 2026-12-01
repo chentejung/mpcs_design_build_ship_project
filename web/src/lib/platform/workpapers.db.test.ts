@@ -3,7 +3,8 @@ import { serviceClient, world } from "@/test-support/db";
 
 type World = Awaited<ReturnType<typeof world>>;
 
-const blob = (text: string) => new Blob([text], { type: "application/octet-stream" });
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const blob = (text: string, type = XLSX_TYPE) => new Blob([text], { type });
 
 describe("file versions", () => {
   let w: World;
@@ -227,25 +228,35 @@ describe("cached AI suggestions", () => {
     w = await world();
   });
 
-  it("lets the engagement's preparers store an answer the team can read, hidden from other teams", async () => {
-    const stored = await w.erin.client.from("suggestions").insert({ engagement_id: w.harbour2026, question_key: "k1", answer: { suggestions: [] } });
-    const team = await w.alice.client.from("suggestions").select("answer").eq("engagement_id", w.harbour2026).eq("question_key", "k1");
+  it("lets only the server store an answer, which the team can read and other teams can't", async () => {
+    const byPreparer = await w.erin.client.from("suggestions").insert({ engagement_id: w.harbour2026, question_key: "k0", answer: { suggestions: ["planted"] } });
+    const byServer = await serviceClient().from("suggestions").insert({ engagement_id: w.harbour2026, question_key: "k1", answer: { suggestions: [] } });
+    const team = await w.alice.client.from("suggestions").select("question_key, answer").eq("engagement_id", w.harbour2026);
     const outsider = await w.dan.client.from("suggestions").select("answer").eq("engagement_id", w.harbour2026);
-    const outsiderWrite = await w.dan.client.from("suggestions").insert({ engagement_id: w.harbour2026, question_key: "k2", answer: {} });
 
-    expect(stored.error).toBeNull();
-    expect(team.data).toEqual([{ answer: { suggestions: [] } }]);
+    expect(byPreparer.error?.code).toBe("42501");
+    expect(byServer.error).toBeNull();
+    expect(team.data).toEqual([{ question_key: "k1", answer: { suggestions: [] } }]);
     expect(outsider.data).toEqual([]);
-    expect(outsiderWrite.error?.code).toBe("42501");
   });
 
   it("keeps the first answer when two requests store the same question", async () => {
-    const again = await w.erin.client
+    const again = await serviceClient()
       .from("suggestions")
       .upsert({ engagement_id: w.harbour2026, question_key: "k1", answer: { suggestions: ["later"] } }, { ignoreDuplicates: true });
     const { data } = await w.erin.client.from("suggestions").select("answer").eq("engagement_id", w.harbour2026).eq("question_key", "k1");
 
     expect(again.error).toBeNull();
     expect(data).toEqual([{ answer: { suggestions: [] } }]);
+  });
+
+  it("allows each auditor 30 model calls an hour, counted separately", async () => {
+    const claims: boolean[] = [];
+    for (let i = 0; i < 31; i++) claims.push((await w.erin.client.rpc("claim_suggestion_call")).data);
+    const someoneElse = (await w.alice.client.rpc("claim_suggestion_call")).data;
+
+    expect(claims.slice(0, 30).every(Boolean)).toBe(true);
+    expect(claims[30]).toBe(false);
+    expect(someoneElse).toBe(true);
   });
 });

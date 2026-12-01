@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handleSuggest, type SuggestDeps } from "./handleSuggest";
+import { handleSuggest, MAX_TARGETS, MAX_TEXT, type SuggestDeps } from "./handleSuggest";
 
 const post = (body: unknown) =>
   new Request("http://localhost/api/suggestions", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
@@ -138,6 +138,35 @@ describe("handleSuggest", () => {
       const cached = await (await handleSuggest(post(columnsRequest), deps({ model, cache }))).json();
 
       expect(cached).toEqual({ suggestions: [] });
+    });
+  });
+
+  describe("limits on what reaches the model", () => {
+    it("refuses an item too long or too many targets, without asking the model", async () => {
+      let calls = 0;
+      const counting = deps({ model: async () => (calls++, { suggestions: [] }) });
+      const longText = { ...columnsRequest, items: [{ id: "Doc No.", text: "x".repeat(MAX_TEXT + 1) }] };
+      const manyTargets = { ...columnsRequest, targets: Array.from({ length: MAX_TARGETS + 1 }, (_, i) => `Field ${i}`) };
+
+      const responses = await Promise.all([handleSuggest(post(longText), counting), handleSuggest(post(manyTargets), counting)]);
+
+      expect(responses.map((r) => r.status)).toEqual([400, 400]);
+      expect(calls).toBe(0);
+    });
+
+    it("refuses a model call once the hour's allowance is used, but still answers from the cache", async () => {
+      const cache = memoryCache();
+      let allowance = 1;
+      let calls = 0;
+      const limited = deps({ cache, claimModelCall: async () => allowance-- > 0, model: async (t) => (calls++, deps().model(t)) });
+
+      const first = await handleSuggest(post(columnsRequest), limited);
+      const cached = await handleSuggest(post(columnsRequest), limited);
+      const fresh = await handleSuggest(post({ ...columnsRequest, engagementId: "eng-2" }), limited);
+
+      expect([first.status, cached.status, fresh.status]).toEqual([200, 200, 429]);
+      expect((await cached.json()).suggestions).toHaveLength(2);
+      expect(calls).toBe(1);
     });
   });
 });

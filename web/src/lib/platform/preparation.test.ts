@@ -69,8 +69,10 @@ describe("the file steps and the cycle choice", () => {
 describe("the note composition on the account mapping", () => {
   it("groups the mapping targets under the face caption they are presented in", () => {
     const groups = targetGroups();
-    const receivables = groups.find((g) => g.targets.includes("Trade receivables (gross)"))!;
-    expect(receivables.targets).toContain("Trade receivables (loss allowance)");
+    const receivables = groups.find((g) => g.targets.includes("Trade receivables – gross"))!;
+    expect(receivables.targets).toContain("Trade receivables – loss allowance");
+    expect(receivables.note).toBe("Trade and other receivables");
+    expect(receivables.targets).toEqual(expect.arrayContaining(["Other receivables", "Prepayments"]));
     expect(groups.flatMap((g) => g.targets)).toHaveLength(new Set(groups.flatMap((g) => g.targets)).size);
   });
 

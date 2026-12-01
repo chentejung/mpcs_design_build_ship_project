@@ -41,13 +41,14 @@ The engagement folder is the auditor's argument, or the only folder under `engag
    - the outcome: refused (with its problems), stopped by the stop rule, or statements examined;
    - the number of differences, statement differences and judgement flags in each rank;
    - one line per difference, statement difference and judgement flag above clearly trivial: line item, difference, explanation;
-   - fluctuations needing explanation, information to request from the client (the run's notes and the agents' requests), judgments that need attention and coverage gaps.
+   - fluctuations needing explanation, information to request from the client (the run's notes and the agents' requests), judgments that need attention and coverage gaps;
+   - the change analysis: for each entry of `changeAnalysis` with `needsExplanation` (they come first), its `summary` and `lookDeeper` as written, then any `ratios` whose `comment` points to a procedure. The engine computed every amount, driver and sentence there (ADR 0001); quote them, and never recompute or extend them.
 
    Point them to the status page and to `workpapers.xlsx` for the full workpapers.
    _Done when_ the auditor has the outcome and every item listed above.
 
 7. **Decisions and adjustments**, when the auditor accepts or rejects flags or explains fluctuations:
-   - record each decision in `dispositions.json` (decision, reason, run; a rejection needs a reason; a fluctuation's explanation goes in the reason, with its source);
+   - record each decision in `dispositions.json` (decision, reason, run; a rejection needs a reason; a fluctuation's explanation goes in the reason, with its source; the change analysis's drivers are a starting point, not the explanation);
    - for an accepted flag that a journal entry corrects, draft a balanced proposed adjustment: suggest the accounts, take the amount from the flag's difference in `run.json`, and show it to the auditor;
    - on confirmation, write the entries to `<eng>/drafts/adjustments.json` and pass them to `$A adjust add <eng> <eng>/drafts/adjustments.json`; relay any warning it prints;
    - an accepted statement difference is a presentation correction and needs no entry.

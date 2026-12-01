@@ -216,6 +216,10 @@ _Avoid_: Approval, review (review is the activity; sign-off is its recorded outc
 The change in a line item's balance from last year's audited figure to this year's; one that exceeds both the percentage and the amount threshold needs an explanation from the auditor, but is not a difference and never triggers the stop rule.
 _Avoid_: Difference, variance, movement (movement is a rollforward category)
 
+**Change analysis**:
+The run's initial analytical review of every line item against last year's audited figure, computed by code from the trial balances, the journals, the rollforwards and last year's monthly postings: what drove each change (accounts, movements, the largest and unusual journal entries, months, key ratios such as receivable days), a one-sentence summary with the amounts, and the procedures to look deeper with. It points the auditor's work and never triggers the stop rule; agents may narrate it but never recompute it.
+_Avoid_: Variance analysis, flux analysis, AI analysis
+
 **Presentation unit**:
 The unit the client-prepared statements are presented in (e.g. whole currency units or thousands); rebuilt figures are rounded to it and must then equal the presented amounts exactly.
 _Avoid_: Rounding tolerance, precision

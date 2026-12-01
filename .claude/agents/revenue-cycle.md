@@ -36,7 +36,7 @@ Read `result` in the preview file (the engine's RunResult; if `result.outcome` i
 2. **Conclude on each `journal-entry-test` and `revenue-unusual-account` flag** (revenue skill) and each `ai-classified-line` flag (trade receivables skill), whatever its rank, as its narrative.
 3. **Record the judgments that are not flags**, each under a key `"review|<topic>"`: each rate-judgment check on the provision matrix (`provisionMatrix`, trade receivables skill) and each client request arising from the run's `notes`. Start the text with "Needs the auditor:" where the auditor must act.
    _Done when_ every rate-judgment check has a conclusion.
-4. **Suggest what moved** for each of your `fluctuations` with `needsExplanation`, from the rollforwards and lead schedules, as a draft for the auditor to confirm; the explanation itself is the auditor's.
+4. **Suggest what moved** for each of your `fluctuations` with `needsExplanation`, as a draft for the auditor to confirm under the fluctuation's `key`; the explanation itself is the auditor's. Start from the line's entry in `changeAnalysis` (same `lineItem`): the engine has already worked out its drivers (accounts, rollforward movements, largest and unusual entries, months against last year, linked ratios), its `summary` and its `lookDeeper` procedures. Narrate them in words and say which procedure to start with; quote their amounts, and never recompute a driver or ratio or add one of your own.
 5. **Report**, and nothing longer:
    ```json
    { "cycle": "revenue", "task": "explain",

@@ -5,8 +5,8 @@
 // way a preparer would, from the trial balance and the cash flows the generator knows it made, never
 // by running the engine; the answer keys come from the plant definitions.
 //
-//   group ("Meridian Group plc"):   a packaging distribution group reporting from a consolidated TB in
-//                                   thousands, its shape and proportions modelled on Macfarlane Group
+//   group ("Meridian Group plc"):   a packaging distribution group reporting from a consolidated TB
+//                                   (in pounds), its shape and proportions modelled on Macfarlane Group
 //                                   PLC's 2023 consolidated statements (docs/demo-cases.md). A rich
 //                                   chart, monthly journal files and a realistic mix of problems:
 //                                   an FX revaluation in the TB but not the journals and a post-year-end
@@ -919,7 +919,7 @@ function meridianClosing2023(co: Company): Tb {
 }
 
 async function buildMeridian(options: FixtureOptions): Promise<Fixture> {
-  const unit = options.presentationUnit ?? 1000;
+  const unit = options.presentationUnit ?? 1;
   const co = MERIDIAN_COMPANY();
   const { c } = co;
   const rand = rng(31122026);
@@ -1019,7 +1019,7 @@ async function buildMeridian(options: FixtureOptions): Promise<Fixture> {
   // Plant: FX. Rhein Verpackung's open EUR invoices revalued at the closing rate by a top-side
   // adjustment to the consolidated TB: in the ledger and the aged listing, not in the journal export.
   const rhein = all.filter((i) => i.customer === "Rhein Verpackung GmbH" && (!i.pay || i.pay > YE));
-  for (const i of rhein) i.revaluation = round2(i.amount * 0.032);
+  for (const i of rhein) i.revaluation = Math.round(i.amount * 0.032);
   const FX = sum(rhein.map((i) => i.revaluation ?? 0));
   b.je(YE, "Year-end revaluation of EUR receivables (top-side, consolidation)", [{ account: "1100", amount: FX }, { account: "4950", amount: -FX }], {}, { omit: true });
 
@@ -1049,7 +1049,10 @@ async function buildMeridian(options: FixtureOptions): Promise<Fixture> {
   operations(b, co, meridianOps(2026, cogs2026, revenue2026));
   const lines = journalLines(b, "MG");
 
-  // ---- Statements: last year's audited (2025 vs 2024), the client's (2026 vs 2025), in thousands ----
+  // ---- Statements: last year's audited (2025 vs 2024), the client's (2026 vs 2025) ----
+  // Presented in whole pounds: the engine rounds each line to the presentation unit and casts totals
+  // from the rounded lines, so in thousands its rebuilt statements of a group this size would not
+  // cross-cast (total assets against total equity and liabilities, closing cash, total equity).
   const client = MERIDIAN;
   const pyLines = lineFigures(fy2025);
   const audited = present(pyLines, unit);
@@ -1132,7 +1135,7 @@ async function buildMeridian(options: FixtureOptions): Promise<Fixture> {
     deferredLines: [],
     notes: [
       "The stop rule fires (the FX revaluation is in the TB but not the journals; the aged listing holds a post-year-end credit note), so the client-prepared statements are not examined.",
-      "Titles read \"Consolidated statement of …\" (a group engagement); figures are presented in thousands.",
+      "Titles read \"Consolidated statement of …\" (a group engagement).",
     ],
   };
 

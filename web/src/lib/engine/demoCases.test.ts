@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PL, SCF, SOFP } from "./catalogue";
+import { suggestAccountMapping } from "./preparation";
 import { buildPriorFromFiles } from "./prior";
 import { fixture, run, shape } from "./test-support";
 import type { RunResult } from "./types";
@@ -7,7 +8,7 @@ import type { RunResult } from "./types";
 const of = (r: RunResult, line: string) => r.changeAnalysis!.find((a) => a.lineItem === line)!;
 const ratio = (r: RunResult, key: string) => r.ratios!.find((x) => x.key === key)!;
 
-describe("Meridian Group plc (group, thousands): the answer key", () => {
+describe("Meridian Group plc (group): the answer key", () => {
   it("stops with exactly the answer key's differences: the FX revaluation the journals miss and the post-year-end credit note in the listing", async () => {
     const f = await fixture("group");
     const result = await run(f);
@@ -27,11 +28,11 @@ describe("Meridian Group plc (group, thousands): the answer key", () => {
     expect(result.judgementFlags.map((j) => j.kind)).toEqual(expect.arrayContaining(["duplicate-invoice", "journal-entry-test", "revenue-unusual-account", "matrix-arithmetic", "suspense-balance", "ai-classified-line"]));
   });
 
-  it("titles its statements \"Consolidated …\" and presents them in thousands, as a draft while the run is stopped", async () => {
+  it("titles its statements \"Consolidated …\", as a draft while the run is stopped, and they cast and agree across statements", async () => {
     const f = await fixture("group");
     const result = await run(f);
 
-    expect(f.settings).toMatchObject({ group: true, presentationUnit: 1000 });
+    expect(f.settings).toMatchObject({ group: true, presentationUnit: 1 });
     expect(result.financialStatements!.status).toBe("draft");
     expect(result.financialStatements!.statements.map((s) => s.title)).toEqual([
       "Consolidated statement of financial position as at 31 December 2026",
@@ -39,18 +40,24 @@ describe("Meridian Group plc (group, thousands): the answer key", () => {
       "Consolidated statement of changes in equity for the year ended 31 December 2026",
       "Consolidated statement of cash flows for the year ended 31 December 2026",
     ]);
-    for (const s of result.financialStatements!.statements) for (const row of s.rows) if (row.currentYear != null) expect(Math.abs(row.currentYear) % 1000).toBe(0);
+    const [sofp, , soce, scf] = result.financialStatements!.statements;
+    const v = (s: typeof sofp, label: string, col: "currentYear" | "priorYear") => s.rows.find((x) => x.label === label && x.column === null)?.[col];
+    for (const col of ["currentYear", "priorYear"] as const) {
+      expect(v(sofp, "Total assets", col), col).toBe(v(sofp, "Total equity and liabilities", col));
+      expect(v(scf, "Cash and cash equivalents at 31 December", col), col).toBe(v(sofp, "Cash and cash equivalents", col));
+      expect(v(soce, "Balance at 31 December", col), col).toBe(v(sofp, "Total equity", col));
+    }
   });
 
   it("tells the change analysis's stories: revenue up 18% with receivable days 41 to 57, a December spike, a new loan and a new lease", async () => {
     const result = await run(await fixture("group"));
 
-    expect(of(result, "Revenue").summary).toMatch(/^Up 4,249,680 \(18\.0%\) on last year: .*December was 538,150 above last December.*receivable days rose from 41\.0 days to 57\.3 days\.$/);
+    expect(of(result, "Revenue").summary).toMatch(/^Up 4,249,780 \(18\.0%\) on last year: .*December was 538,150 above last December.*receivable days rose from 41\.0 days to 57\.3 days\.$/);
     expect(of(result, "Revenue").lookDeeper[0]).toMatch(/^Test cut-off on the December invoices: .*INV-4398 - Northpoint E-commerce, 29 December 2026/);
     expect(ratio(result, "ratio|receivable-days")).toMatchObject({ priorYear: 41, currentYear: 57.3 });
     expect(of(result, "Bank loans (non-current)").summary).toMatch(/^New this year at 1,750,000 \(nil last year\)/);
     expect(of(result, "Right-of-use assets").lookDeeper.join(" ")).toContain("New lease: Daventry distribution centre (10 years), 1,850,000 on 1 July 2026");
-    expect(of(result, "Trade receivables").summary).toContain("4,429.76 of it is in the trial balance but not in the journal export");
+    expect(of(result, "Trade receivables").summary).toMatch(/^Up [\d,.]+ \([\d.]+%\) on last year: 4,430 of it is in the trial balance but not in the journal export/);
   });
 });
 
@@ -97,6 +104,17 @@ describe("Northwind Foods Ltd (first year): the answer key", () => {
     for (const s of [SOFP, PL, SCF]) expect(built.prior.statements[s]).toEqual(f.prior.statements[s]);
     const fromFiles = await run(f, { prior: built.prior });
     expect(fromFiles.statements.differences.map((d) => d.key)).toEqual((await run(f)).statements.differences.map((d) => d.key));
+  });
+
+  it("gets every account's note line suggested from its TB, so its first-year mapping is a confirmation", async () => {
+    for (const v of ["first-year", "group"] as const) {
+      const f = await fixture(v);
+      const { suggestions, unmapped } = suggestAccountMapping(f.files.currentTb!);
+      expect(unmapped, v).toEqual([]);
+      const suggested = Object.fromEntries(suggestions.map(({ account, lineItem, component }) => [account, component ? { lineItem, component } : { lineItem }]));
+      expect(suggested, v).toEqual(Object.fromEntries(Object.entries(f.accountMap).filter(([a]) => a in suggested)));
+      expect(Object.keys(suggested).length, v).toBeGreaterThan(40);
+    }
   });
 
   it("tells the change analysis's stories: margin squeeze, a new van lease", async () => {

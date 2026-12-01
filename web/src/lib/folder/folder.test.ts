@@ -219,7 +219,7 @@ describe("proposed adjustments and adjusted statements", () => {
 
     expect(warnings).toHaveLength(1);
     expect(get("Statement of profit or loss", "Revenue").adjusted).toBe((row("Revenue") as { rebuilt: number }).rebuilt + 1000);
-    expect(get("Statement of financial position", "Trade receivables").adjustments).toBe(1000);
+    expect(get("Statement of financial position", "Trade and other receivables").adjustments).toBe(1000);
     expect(get("Statement of financial position", "Total assets").adjustments).toBe(1000);
     expect(get("Statement of profit or loss", "Profit for the year").adjustments).toBe(1000);
     expect(get("Statement of financial position", "Retained earnings").adjustments).toBe(1000);

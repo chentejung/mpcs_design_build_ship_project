@@ -12,7 +12,7 @@
 // from the plant definitions. Uses the `docx` dev dependency, so import it from tests and scripts only.
 import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
 import * as XLSX from "xlsx";
-import { EQUITY_COLUMNS, equityKey, LAYOUT, PL, SCF, SOCE, SOCE_CLOSING, SOCE_OPENING, SOFP, STATEMENT_TITLES } from "./catalogue";
+import { EQUITY_COLUMNS, equityKey, LAYOUT, lineByName, PL, SCF, SOCE, SOCE_CLOSING, SOCE_OPENING, SOFP, statementTitle } from "./catalogue";
 import type {
   AccountMap,
   Classifications,
@@ -88,35 +88,35 @@ function rng(seed: number) {
 }
 
 // ---------------------------------------------------------------------------
-// Chart of accounts: number → [name, statement line]
+// Chart of accounts: number → [name, note line]
 // ---------------------------------------------------------------------------
 const ACCOUNTS: Record<string, [string, string]> = {
-  "1000": ["Cash at bank", "Cash and cash equivalents"],
-  "1010": ["Petty cash", "Cash and cash equivalents"],
+  "1000": ["Cash at bank", "Bank balances"],
+  "1010": ["Petty cash", "Cash on hand"],
   "1100": ["Trade receivables control", "Trade receivables"],
   "1150": ["Loss allowance on trade receivables", "Trade receivables"],
   "1200": ["Inventory - goods for resale", "Inventories"],
-  "1300": ["Prepayments", "Prepayments and other receivables"],
-  "1310": ["Other receivables - rent deposit", "Prepayments and other receivables"],
-  "1500": ["Plant and machinery - cost", "Property, plant and equipment"],
-  "1510": ["Plant and machinery - accumulated depreciation", "Property, plant and equipment"],
-  "1520": ["Motor vehicles - cost", "Property, plant and equipment"],
-  "1530": ["Motor vehicles - accumulated depreciation", "Property, plant and equipment"],
+  "1300": ["Prepayments", "Prepayments"],
+  "1310": ["Other receivables - rent deposit", "Other receivables"],
+  "1500": ["Plant and machinery - cost", "Plant and equipment"],
+  "1510": ["Plant and machinery - accumulated depreciation", "Plant and equipment"],
+  "1520": ["Motor vehicles - cost", "Motor vehicles"],
+  "1530": ["Motor vehicles - accumulated depreciation", "Motor vehicles"],
   "1600": ["Right-of-use assets - cost", "Right-of-use assets"],
   "1610": ["Right-of-use assets - accumulated depreciation", "Right-of-use assets"],
   "1700": ["Software - cost", "Intangible assets"],
   "1710": ["Software - accumulated amortisation", "Intangible assets"],
-  "2000": ["Trade payables", "Trade and other payables"],
-  "2100": ["Accruals", "Trade and other payables"],
-  "2200": ["Payroll taxes payable", "Trade and other payables"],
-  "2300": ["Bank loan - current portion", "Loans and borrowings (current)"],
-  "2350": ["Bank loan - non-current portion", "Loans and borrowings (non-current)"],
+  "2000": ["Trade payables", "Trade payables"],
+  "2100": ["Accruals", "Accrued expenses"],
+  "2200": ["Payroll taxes payable", "Other taxation and social security"],
+  "2300": ["Bank loan - current portion", "Bank loans (current)"],
+  "2350": ["Bank loan - non-current portion", "Bank loans (non-current)"],
   "2400": ["Lease liabilities - current portion", "Lease liabilities (current)"],
   "2450": ["Lease liabilities - non-current portion", "Lease liabilities (non-current)"],
   "2500": ["Corporation tax payable", "Current tax liabilities"],
   "2600": ["Deferred tax liability", "Deferred tax liabilities"],
   "2700": ["Warranty provision", "Provisions"],
-  "2900": ["Suspense", "Trade and other payables"],
+  "2900": ["Suspense", "Other payables"],
   "3000": ["Share capital", "Share capital"],
   "3100": ["Retained earnings", "Retained earnings"],
   "3200": ["Dividends", "Retained earnings"],
@@ -133,15 +133,21 @@ const ACCOUNTS: Record<string, [string, string]> = {
   "6230": ["Depreciation expense", "Administrative expenses"],
   "6240": ["Amortisation expense", "Administrative expenses"],
   "7000": ["Interest income", "Finance income"],
-  "7100": ["Bank loan interest", "Finance costs"],
-  "7110": ["Interest on lease liabilities", "Finance costs"],
-  "8000": ["Current tax expense", "Income tax expense"],
-  "8100": ["Deferred tax expense", "Income tax expense"],
+  "7100": ["Bank loan interest", "Interest on bank overdrafts and loans"],
+  "7110": ["Interest on lease liabilities", "Interest on lease liabilities"],
+  "8000": ["Current tax expense", "Current tax expense"],
+  "8100": ["Deferred tax expense", "Deferred tax expense"],
 };
 const accountsOf = (line: string) => Object.keys(ACCOUNTS).filter((a) => ACCOUNTS[a][1] === line);
+/** The accounts presented in a face caption: the template's layout says which note lines it holds. */
+const accountsOfCaption = (statement: StatementName, caption: string) =>
+  Object.keys(ACCOUNTS).filter((a) => {
+    const l = lineByName(ACCOUNTS[a][1])!;
+    return l.statement === statement && l.caption === caption;
+  });
 const PNL = Object.keys(ACCOUNTS).filter((a) => a >= "4000");
 const TAX = ["8000", "8100"];
-const CASH_ACCOUNTS = accountsOf("Cash and cash equivalents");
+const CASH_ACCOUNTS = accountsOfCaption(SOFP, "Cash and cash equivalents");
 
 const RATES = [0.005, 0.02, 0.05, 0.15, 0.5];
 const BUCKETS = ["Not yet due", "1-30 days", "31-60 days", "61-90 days", "Over 90 days"];
@@ -685,11 +691,10 @@ function build(variant: FixtureVariant) {
 // ---------------------------------------------------------------------------
 // Statement figures (currency units, unrounded), worked out the way a preparer would
 // ---------------------------------------------------------------------------
-const ASSETS = new Set(["Property, plant and equipment", "Right-of-use assets", "Intangible assets", "Inventories", "Trade receivables", "Prepayments and other receivables", "Cash and cash equivalents"]);
+const ASSETS = new Set(["Property, plant and equipment", "Right-of-use assets", "Intangible assets", "Inventories", "Trade and other receivables", "Cash and cash equivalents"]);
 const WORKING_CAPITAL: [string, string][] = [
   ["Change in inventories", "Inventories"],
-  ["Change in trade receivables", "Trade receivables"],
-  ["Change in prepayments and other receivables", "Prepayments and other receivables"],
+  ["Change in trade and other receivables", "Trade and other receivables"],
   ["Change in trade and other payables", "Trade and other payables"],
   ["Change in provisions", "Provisions"],
 ];
@@ -713,12 +718,12 @@ function lineFigures(b: Books): Record<StatementName, Record<string, number>> {
   const profit = -tb(PNL);
   const sofp: Record<string, number> = {};
   for (const c of LAYOUT[SOFP].filter((x) => x.kind === "line")) {
-    const v = tb(accountsOf(c.key));
+    const v = tb(accountsOfCaption(SOFP, c.key));
     sofp[c.key] = ASSETS.has(c.key) ? v : -v;
   }
   sofp["Retained earnings"] = round2(sofp["Retained earnings"] + profit);
   const pl: Record<string, number> = {};
-  for (const c of LAYOUT[PL].filter((x) => x.kind === "line")) pl[c.key] = -tb(accountsOf(c.key));
+  for (const c of LAYOUT[PL].filter((x) => x.kind === "line" && !x.legacy)) pl[c.key] = -tb(accountsOfCaption(PL, c.key));
 
   const scf: Record<string, number> = {
     Depreciation: b.nonCash.Depreciation,
@@ -726,7 +731,7 @@ function lineFigures(b: Books): Record<StatementName, Record<string, number>> {
     "Net finance costs": tb(["7000", "7100", "7110"]),
     "Cash and cash equivalents at 1 January": open(CASH_ACCOUNTS),
   };
-  for (const [caption, line] of WORKING_CAPITAL) scf[caption] = -round2(tb(accountsOf(line)) - open(accountsOf(line)));
+  for (const [caption, line] of WORKING_CAPITAL) scf[caption] = -round2(tb(accountsOfCaption(SOFP, line)) - open(accountsOfCaption(SOFP, line)));
   for (const caption of SCF_FLOWS) scf[caption] = b.flows[caption] ?? 0;
 
   // The preparer's own check: the indirect method reconciles to the change in cash.
@@ -754,7 +759,8 @@ function present(lines: Record<StatementName, Record<string, number>>, unit: num
   const out = {} as StatementFigures;
   for (const name of [PL, SOFP, SOCE, SCF]) {
     out[name] = {};
-    for (const c of LAYOUT[name]) {
+    // The template has no item of other comprehensive income, so its captions are not presented.
+    for (const c of LAYOUT[name].filter((x) => !x.legacy)) {
       if (c.kind === "total") out[name][c.key] = z(c.of.reduce((s, p) => s + (out[name][p] ?? 0), 0));
       else if (c.kind === "carried") out[name][c.key] = out[c.from[0]][c.from[1]];
       else out[name][c.key] = unitRound(lines[name][c.key] ?? 0, unit);
@@ -792,12 +798,10 @@ function book(name: string, sheets: SheetSpec[]): UploadedFile {
   return { name, data: new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer) };
 }
 
-const HEADINGS = {
-  [SOFP]: (y: string) => `${STATEMENT_TITLES[SOFP]} as at 31 December ${y}`,
-  [PL]: (y: string) => `${STATEMENT_TITLES[PL]} for the year ended 31 December ${y}`,
-  [SOCE]: (y: string) => `${STATEMENT_TITLES[SOCE]} for the year ended 31 December ${y}`,
-  [SCF]: (y: string) => `${STATEMENT_TITLES[SCF]} for the year ended 31 December ${y}`,
-} as Record<StatementName, (year: string) => string>;
+const HEADINGS = Object.fromEntries([SOFP, PL, SOCE, SCF].map((s) => [s, (y: string) => statementTitle(s, { yearEnd: `${y}-12-31` })])) as Record<
+  StatementName,
+  (year: string) => string
+>;
 
 async function statementsDocx(
   name: string,
@@ -820,10 +824,10 @@ async function statementsDocx(
   const yearTable = (s: StatementName) => {
     const rows = [new TableRow({ children: [cell(""), cell(years[0], true, true), cell(years[1], true, true)] })];
     let section: string | undefined;
-    for (const c of LAYOUT[s].filter((x) => !x.column)) {
+    for (const c of LAYOUT[s].filter((x) => !x.column && !x.legacy)) {
       const a = current[s][c.key] ?? 0;
       const b = comparative[s][c.key] ?? 0;
-      if (a === 0 && b === 0 && c.key !== "Other comprehensive income") continue;
+      if (a === 0 && b === 0) continue;
       if (c.section && c.section !== section && (s === SOFP || s === SCF)) rows.push(heading(c.section, 2));
       section = c.section ?? section;
       rows.push(new TableRow({ children: [cell(c.caption, false, c.kind === "total"), cell(fmt(a), true, c.kind === "total"), cell(fmt(b), true, c.kind === "total")] }));
@@ -1050,7 +1054,7 @@ export async function buildFixture(variant: FixtureVariant, options: FixtureOpti
       { kind: "schedule-vs-tb", lineItem: TR, movement: "Gross trade receivables", difference: round2(90 + R), why: "Opening typo + missing receipt" },
       {
         kind: "shallow-rebuilt-vs-tb",
-        lineItem: "Trade and other payables",
+        lineItem: "Accrued expenses",
         movement: null,
         difference: -d.LATE_ACCRUAL,
         why: "A December legal fees accrual was posted to the ledger after the journal export was run, so the TB holds a credit the journals do not",
@@ -1059,7 +1063,7 @@ export async function buildFixture(variant: FixtureVariant, options: FixtureOpti
     );
     key.judgementFlags.push(
       { kind: "unclassified-lines", lineItem: TR, movement: "Gross trade receivables", difference: 1250, why: "Dr receivables / Cr suspense: no rule places it and the auditor deferred it" },
-      { kind: "suspense-balance", lineItem: "Trade and other payables", movement: null, difference: -1250, why: "INV-1103's income sits in suspense (credit 1,250) instead of revenue, so suspense is not cleared at the year-end" },
+      { kind: "suspense-balance", lineItem: "Other payables", movement: null, difference: -1250, why: "INV-1103's income sits in suspense (credit 1,250) instead of revenue, so suspense is not cleared at the year-end" },
       { kind: "credit-balances", lineItem: TR, movement: null, difference: -500, why: "Westbay Hotels overpaid by 500" },
       { kind: "matrix-bucket-gross", lineItem: TR, movement: BUCKETS[d.kestrelBucket], difference: d.KESTREL, why: "Kestrel Stores (individually assessed) also counted in the matrix" },
       { kind: "allowance-vs-matrix", lineItem: TR, movement: "Loss allowance", difference: round2(d.KESTREL * rate), why: "Allowance double counts Kestrel Stores at the bucket rate" },

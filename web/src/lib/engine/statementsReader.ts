@@ -48,7 +48,7 @@ async function toHtml(file: UploadedFile) {
 }
 
 const KNOWN_CAPTIONS = Object.fromEntries(
-  STATEMENT_NAMES.map((s) => [s, new Set(LAYOUT[s].flatMap((c) => [c.caption, ...(c.aliases ?? [])]).map(normCaption))]),
+  STATEMENT_NAMES.map((s) => [s, new Set(LAYOUT[s].flatMap((c) => [c.caption, ...(c.aliases ?? []), ...(c.formerly ?? [])]).map(normCaption))]),
 ) as Record<StatementName, Set<string>>;
 const KNOWN_SECTIONS = Object.fromEntries(STATEMENT_NAMES.map((s) => [s, new Set(SECTIONS[s].map(normCaption))])) as Record<StatementName, Set<string>>;
 

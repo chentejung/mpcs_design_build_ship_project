@@ -34,8 +34,7 @@ describe("the statements template (IAS 1, single entity)", () => {
       ["Intangible assets", "Non-current assets"],
       ["Total non-current assets", "Non-current assets"],
       ["Inventories", "Current assets"],
-      ["Trade receivables", "Current assets"],
-      ["Prepayments and other receivables", "Current assets"],
+      ["Trade and other receivables", "Current assets"],
       ["Cash and cash equivalents", "Current assets"],
       ["Total current assets", "Current assets"],
       ["Total assets", null],
@@ -70,8 +69,6 @@ describe("the statements template (IAS 1, single entity)", () => {
       "Profit before tax",
       "Income tax expense",
       "Profit for the year",
-      "Other comprehensive income",
-      "Total comprehensive income for the year",
     ]);
     expect(rowsOf(result, SCF).map((r) => r.caption)).toEqual(LAYOUT[SCF].map((c) => c.key));
   });
@@ -339,15 +336,16 @@ describe("examineEngagement: presentation unit", () => {
     // 353,980 presented as 345 (thousands) instead of 354: the transposition, in currency units.
     expect(pick(result).filter((d) => d.check === "face")).toEqual([{ ...transposedRevenue, difference: -9000 }]);
     expect(f.answerKey.statementDifferences.map((d) => d.difference)).toEqual([-9000]);
-    // Trade receivables of 36,580.95 rounds to 37 thousand and agrees.
-    expect(result.statements.rows.find((r) => r.statement === SOFP && r.caption === "Trade receivables")).toMatchObject({ presented: 37000, rebuilt: 37000 });
+    // Trade and other receivables of 41,221 (trade receivables net of the loss allowance 36,580.95,
+    // other receivables 2,000, prepayments 2,640) rounds to 41 thousand and agrees.
+    expect(result.statements.rows.find((r) => r.statement === SOFP && r.caption === "Trade and other receivables")).toMatchObject({ presented: 41000, rebuilt: 41000 });
   });
 
   it("flags a figure one unit away from the rounded rebuilt figure", async () => {
     const f = await freshFixture("clean", {
       presentationUnit: 1000,
       editClientStatements: ({ current }) => {
-        current[SOFP]["Trade receivables"] -= 1; // 36 instead of 37 thousand
+        current[SOFP]["Trade and other receivables"] -= 1; // 40 instead of 41 thousand
         current[SOFP]["Total current assets"] -= 1;
         current[SOFP]["Total assets"] -= 1;
       },
@@ -355,7 +353,7 @@ describe("examineEngagement: presentation unit", () => {
     const result = await run(f);
 
     expect(pick(result).filter((d) => d.check === "face")).toEqual([
-      { check: "face", kind: "statement-amount", statement: SOFP, lineItem: "Trade receivables", difference: -1000 },
+      { check: "face", kind: "statement-amount", statement: SOFP, lineItem: "Trade and other receivables", difference: -1000 },
       { ...transposedRevenue, difference: -9000 },
     ]);
   });

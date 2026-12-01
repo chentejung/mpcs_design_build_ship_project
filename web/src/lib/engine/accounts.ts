@@ -1,8 +1,10 @@
-// Account sets by statement line, from the confirmed account mapping.
-import { CASH, IMPAIRMENT, lineByName, PL, RETAINED_EARNINGS, REVENUE, STATEMENT_LINES, TRADE_RECEIVABLES } from "./catalogue";
+// Account sets by note line (statement line), from the confirmed account mapping.
+import { IMPAIRMENT, lineByName, PL, RETAINED_EARNINGS, REVENUE, STATEMENT_LINES, TRADE_RECEIVABLES } from "./catalogue";
 import type { JournalLine, TbRow } from "./ledger";
 import { round2, sum } from "./money";
 import type { AccountMap, TradeReceivablesComponent } from "./types";
+
+const CASH_LINES = new Set(STATEMENT_LINES.filter((l) => l.flow === "cash").map((l) => l.name.toLowerCase()));
 
 export type AccountSets = {
   of: (lineItem: string) => Set<string>;
@@ -39,7 +41,8 @@ export function accountSets(accountMap: AccountMap, tb: TbRow[]): AccountSets {
     gross: where((li, c) => li === TRADE_RECEIVABLES.toLowerCase() && c === "gross"),
     allowance: where((li, c) => li === TRADE_RECEIVABLES.toLowerCase() && c === "loss-allowance"),
     revenue: where(is(REVENUE)),
-    cash: where(is(CASH)),
+    // Every note line of cash and cash equivalents (bank balances, cash on hand).
+    cash: where((li) => CASH_LINES.has(li)),
     impairment: where(is(IMPAIRMENT)),
     tax: byName(/\b(vat|gst|sales tax|output tax)\b/i),
     fx: byName(/exchange/i),

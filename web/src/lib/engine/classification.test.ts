@@ -6,7 +6,7 @@ describe("examineEngagement: a suspense account at the year-end", () => {
     const result = await run(await fixture("messy"));
 
     expect(result.judgementFlags.find((x) => x.kind === "suspense-balance")).toMatchObject({
-      lineItem: "Trade and other payables",
+      lineItem: "Other payables",
       difference: -1250,
       rank: "between",
       description: expect.stringContaining("not cleared at the year-end: credit balance of 1250"),

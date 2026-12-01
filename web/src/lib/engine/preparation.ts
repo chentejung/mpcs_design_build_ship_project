@@ -2,7 +2,7 @@
 // template, rule-based column matching, rule-based account mapping, and listing the journal lines
 // the rules can't classify. Rules only: AI suggestions and the auditor's confirmation happen outside.
 import { accountSets } from "./accounts";
-import { CASH, IMPAIRMENT, lineByName, PPE, STATEMENT_LINES, TRADE_RECEIVABLES } from "./catalogue";
+import { captionLabel, IMPAIRMENT, lineByName, STATEMENT_LINES, TRADE_RECEIVABLES } from "./catalogue";
 import { groupByEntry, readJournalLines, readTrialBalance, type JournalLine, type TbRow } from "./ledger";
 import { slotProblems } from "./load";
 import { ALLOWED_CATEGORIES, classifyLines } from "./revenueCycle";
@@ -89,26 +89,45 @@ export type AccountSuggestion = AccountMapping & { account: string; name: string
 
 const ALLOWANCE_NAME = /allowance|provision|doubtful|impair|expected credit|\becl\b/i;
 const NON_CURRENT = /non-?\s?current|long-?\s?term|after (one|1) year/i;
-/** Account name → statement line, first match wins (so the order matters: "Bank loan interest" is a finance cost, not cash). */
+/** The class of property, plant and equipment an account name points to (KPMG's classes, plus motor vehicles). */
+const ppeClass = (n: string) =>
+  /\bland\b|building|freehold|leasehold/i.test(n)
+    ? "Land and buildings"
+    : /vehicle|\bmotor\b|\bcars?\b|\bvans?\b|\btrucks?\b/i.test(n)
+      ? "Motor vehicles"
+      : /fixture|fitting|furniture|office equipment/i.test(n)
+        ? "Fixtures and fittings"
+        : "Plant and equipment";
+
+/**
+ * Account name → note line, first match wins (so the order matters: "Bank loan interest" is a
+ * finance cost, not cash; "Interest on lease liabilities" is a finance cost, not a lease liability).
+ */
 const NAME_RULES: [RegExp, string | ((name: string) => string)][] = [
   [/impairment|bad debt/i, IMPAIRMENT],
-  [/prepayment|prepaid|other receivable|deposit/i, "Prepayments and other receivables"],
+  [/prepayment|prepaid/i, "Prepayments"],
+  [/other receivable|sundry receivable|(?<!call |bank |fixed |term |demand )deposit/i, "Other receivables"],
   [/receivable|debtor/i, TRADE_RECEIVABLES],
   [/interest (income|received|receivable)|finance income/i, "Finance income"],
-  [/interest|finance (cost|charge)/i, "Finance costs"],
+  [/interest on lease|lease interest/i, "Interest on lease liabilities"],
+  [/interest|finance (cost|charge)/i, "Interest on bank overdrafts and loans"],
   [/lease liabilit/i, (n) => (NON_CURRENT.test(n) ? "Lease liabilities (non-current)" : "Lease liabilities (current)")],
-  [/loan|borrowing|overdraft/i, (n) => (NON_CURRENT.test(n) ? "Loans and borrowings (non-current)" : "Loans and borrowings (current)")],
+  [/overdraft/i, "Bank overdrafts"],
+  [/loan|borrowing/i, (n) => (NON_CURRENT.test(n) ? "Bank loans (non-current)" : "Bank loans (current)")],
   [/right-of-use|\brou\b/i, "Right-of-use assets"],
   [/accumulated amorti[sz]ation|software|intangible|licen[cs]e|goodwill|patent|trademark/i, "Intangible assets"],
-  [/accumulated depreciation|property|plant|machinery|equipment|vehicle|furniture|fixtures|building|\bppe\b|fixed asset/i, PPE],
-  [/\bcash\b|\bbank\b|petty cash/i, CASH],
+  [/accumulated depreciation|property|plant|machinery|equipment|vehicle|furniture|fixtures|fittings|building|\bland\b|\bppe\b|fixed asset/i, ppeClass],
+  [/\bcash\b|\bbank\b|petty cash|call deposit|demand deposit/i, (n) => (/petty|cash (on|in) hand|\btill\b|float/i.test(n) ? "Cash on hand" : "Bank balances")],
   [/inventor|\bstock\b/i, "Inventories"],
-  [/\bvat\b|\bgst\b|sales tax|payroll|\bpaye\b|social security|national insurance/i, "Trade and other payables"],
-  [/tax (expense|charge)|^income tax$/i, "Income tax expense"],
+  [/\bvat\b|\bgst\b|sales tax|payroll|\bpaye\b|social security|national insurance/i, "Other taxation and social security"],
+  [/deferred tax (expense|charge|credit)/i, "Deferred tax expense"],
+  [/tax (expense|charge)|^income tax$/i, "Current tax expense"],
   [/deferred tax/i, "Deferred tax liabilities"],
   [/corporation tax|current tax|income tax|tax payable/i, "Current tax liabilities"],
   [/provision|warranty/i, "Provisions"],
-  [/payable|creditor|accrual/i, "Trade and other payables"],
+  [/accrual|accrued/i, "Accrued expenses"],
+  [/trade (payable|creditor)|accounts payable|purchase ledger|^creditors?$/i, "Trade payables"],
+  [/payable|creditor/i, "Other payables"],
   [/share capital|ordinary shares|share premium/i, "Share capital"],
   [/retained|accumulated (profit|loss)|dividend/i, "Retained earnings"],
   [/cost of (sales|goods)|purchases/i, "Cost of sales"],
@@ -134,17 +153,30 @@ export function suggestAccountMapping(
   }
   const suggestions: AccountSuggestion[] = [];
   const unmapped: { account: string; name: string }[] = [];
-  const component = (name: string): TradeReceivablesComponent => (ALLOWANCE_NAME.test(name) ? "loss-allowance" : "gross");
+  const component_ = (name: string): TradeReceivablesComponent => (ALLOWANCE_NAME.test(name) ? "loss-allowance" : "gross");
   for (const r of tb) {
-    const carried = options.carriedForward?.[r.account];
-    if (carried && lineByName(carried.lineItem)) {
-      suggestions.push({ account: r.account, name: r.name, ...carried, lineItem: lineByName(carried.lineItem)!.name, rule: "carried-forward" });
-      continue;
-    }
-    const fromTb = r.lineItem ? lineByName(r.lineItem) : undefined;
     const rule = NAME_RULES.find(([re]) => re.test(r.name))?.[1];
     const byName = typeof rule === "function" ? rule(r.name) : rule;
-    const line = fromTb?.name ?? byName;
+    /**
+     * A mapping under an earlier name that one face caption's note lines replaced (e.g. "Prepayments
+     * and other receivables", "Trade and other payables") goes to the note line the account's name
+     * points to within the same caption, else to the line that took the name over.
+     */
+    const resolve = (name: string) => {
+      const l = lineByName(name);
+      if (!l || l.name.toLowerCase() === name.trim().toLowerCase()) return l?.name;
+      const named = byName ? lineByName(byName) : undefined;
+      return named && named.statement === l.statement && named.caption === l.caption ? named.name : l.name;
+    };
+    const carried = options.carriedForward?.[r.account];
+    const carriedLine = carried ? resolve(carried.lineItem) : undefined;
+    if (carried && carriedLine) {
+      const { component, ...rest } = carried;
+      suggestions.push({ account: r.account, name: r.name, ...rest, lineItem: carriedLine, ...(carriedLine === TRADE_RECEIVABLES ? { component: component ?? component_(r.name) } : {}), rule: "carried-forward" });
+      continue;
+    }
+    const fromTb = r.lineItem ? resolve(r.lineItem) : undefined;
+    const line = fromTb ?? byName;
     if (!line) {
       unmapped.push({ account: r.account, name: r.name });
       continue;
@@ -153,15 +185,15 @@ export function suggestAccountMapping(
       account: r.account,
       name: r.name,
       lineItem: line,
-      ...(line === TRADE_RECEIVABLES ? { component: component(r.name) } : {}),
+      ...(line === TRADE_RECEIVABLES ? { component: component_(r.name) } : {}),
       rule: fromTb ? "tb-line-item" : "account-name",
     });
   }
   return { suggestions, unmapped, problems: [] };
 }
 
-/** The statement lines an account can be mapped to, with the caption and section each is presented under. */
-export const statementLines = () => STATEMENT_LINES.map((l) => ({ name: l.name, statement: l.statement, cycle: l.cycle, caption: l.caption, section: l.section }));
+/** The note lines an account can be mapped to, with the face caption (as presented) and section each rolls up into. */
+export const statementLines = () => STATEMENT_LINES.map((l) => ({ name: l.name, statement: l.statement, cycle: l.cycle, caption: captionLabel(l), section: l.section }));
 
 export type UnclassifiedLine = {
   /** Stable line id: "entry|account|amount" ("#n" for repeats). Key classifications by it. */

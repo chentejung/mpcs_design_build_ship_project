@@ -1,7 +1,9 @@
-// The firm's statements template (ADR 0004): the statement lines accounts map to, the cycle each
-// belongs to, and every caption on the four primary statements with how its figure is rebuilt.
-// Modelled on the primary statements of KPMG's Guide to annual financial statements – Illustrative
-// disclosures (2026, IAS 1 version), simplified to a single trading company: no OCI items, no
+// The firm's statements template (ADR 0004): the note lines accounts map to (grouped under the face
+// caption each rolls up into), the cycle each belongs to, and every caption on the four primary
+// statements with how its figure is rebuilt. The primary statements are modelled on KPMG's Guide to
+// annual financial statements – Illustrative disclosures (2026, IAS 1 version); the note lines follow
+// the notes of KPMG's guide and of Deloitte's International GAAP Holdings Limited illustrative
+// financial statements (31 December 2025), simplified to a single trading company: no OCI items, no
 // non-controlling interests, no associates. Captions are the standard IAS 1 / IAS 7 ones.
 import type { CashFlows } from "./cashFlows";
 import { round2 } from "./money";
@@ -10,9 +12,9 @@ import type { AccountMapping, StatementName } from "./types";
 /** The template a run examines against: firm-configured and versioned, never uploaded per engagement. */
 export const STATEMENTS_TEMPLATE = {
   name: "IFRS single entity (IAS 1)",
-  version: "FY2026 v1",
+  version: "FY2026 v2",
   basis:
-    "Primary statements modelled on KPMG, Guide to annual financial statements – Illustrative disclosures (2026 edition, IAS 1 version), simplified to a single trading company with no OCI items, NCI or associates.",
+    "Primary statements modelled on KPMG, Guide to annual financial statements – Illustrative disclosures (2026 edition, IAS 1 version); accounts map to the note lines the illustrative notes disclose (KPMG; Deloitte, International GAAP Holdings Limited, 2025), simplified to a single trading company with no OCI items, NCI or associates.",
 } as const;
 
 export const SOFP: StatementName = "Statement of financial position";
@@ -21,48 +23,67 @@ export const SOCE: StatementName = "Statement of changes in equity";
 export const SCF: StatementName = "Statement of cash flows";
 export const STATEMENT_NAMES: StatementName[] = [SOFP, PL, SOCE, SCF];
 
-/** The full titles the template presents (the statement of profit or loss keeps its short key). */
+/** The titles the template presents (it has no item of other comprehensive income, so "profit or loss"). */
 export const STATEMENT_TITLES: Record<StatementName, string> = {
   [SOFP]: "Statement of financial position",
-  [PL]: "Statement of profit or loss and other comprehensive income",
+  [PL]: "Statement of profit or loss",
   [SOCE]: "Statement of changes in equity",
   [SCF]: "Statement of cash flows",
 };
 
-/** Headings that introduce each statement in the client's Word document (older headings included). */
+/** Headings that introduce each statement in the client's Word document (a group's and older headings included). */
 export const STATEMENT_HEADINGS: Record<StatementName, RegExp[]> = {
-  [SOFP]: [/^statement of financial position/i, /^balance sheet/i],
-  [PL]: [/^statement of profit or loss/i, /^statement of comprehensive income/i, /^income statement/i, /^profit and loss/i],
-  [SOCE]: [/^statement of changes in equity/i],
-  [SCF]: [/^statement of cash flows/i, /^cash flow statement/i],
+  [SOFP]: [/^(consolidated )?statement of financial position/i, /^(consolidated )?balance sheet/i],
+  [PL]: [
+    /^(consolidated )?statement of profit or loss/i,
+    /^(consolidated )?statement of comprehensive income/i,
+    /^(consolidated )?income statement/i,
+    /^(consolidated )?profit and loss/i,
+  ],
+  [SOCE]: [/^(consolidated )?statement of changes in equity/i],
+  [SCF]: [/^(consolidated )?statement of cash flows/i, /^(consolidated )?cash flow statement/i],
 };
 
 // ---------------------------------------------------------------------------
 // Cycles
 // ---------------------------------------------------------------------------
 export const REVENUE_CYCLE = "Revenue cycle";
+const PURCHASES = "Purchases and payables cycle";
+const FIXED_ASSETS = "Fixed assets cycle";
+const TREASURY = "Treasury and financing cycle";
+const TAX = "Tax cycle";
+const EQUITY = "Equity cycle";
+const OVERHEADS = "Overheads cycle";
 
 /** Every cycle, in presentation order. Only the revenue cycle is examined in depth. */
 export const CYCLES: { name: string; deep: boolean }[] = [
   { name: REVENUE_CYCLE, deep: true },
-  { name: "Purchases and payables cycle", deep: false },
-  { name: "Fixed assets cycle", deep: false },
-  { name: "Treasury and financing cycle", deep: false },
-  { name: "Tax cycle", deep: false },
-  { name: "Equity cycle", deep: false },
-  { name: "Overheads cycle", deep: false },
+  { name: PURCHASES, deep: false },
+  { name: FIXED_ASSETS, deep: false },
+  { name: TREASURY, deep: false },
+  { name: TAX, deep: false },
+  { name: EQUITY, deep: false },
+  { name: OVERHEADS, deep: false },
 ];
 
 // ---------------------------------------------------------------------------
-// Statement lines (what accounts map to)
+// Note lines (what accounts map to), grouped under the face caption each rolls up into
 // ---------------------------------------------------------------------------
 export const TRADE_RECEIVABLES = "Trade receivables";
 export const REVENUE = "Revenue";
 export const IMPAIRMENT = "Impairment loss on trade receivables";
-export const CASH = "Cash and cash equivalents";
-export const PPE = "Property, plant and equipment";
 export const SHARE_CAPITAL = "Share capital";
 export const RETAINED_EARNINGS = "Retained earnings";
+
+// Face captions (LAYOUT keys) that more than one note line rolls up into.
+export const PPE = "Property, plant and equipment";
+export const TRADE_AND_OTHER_RECEIVABLES = "Trade and other receivables";
+export const CASH = "Cash and cash equivalents";
+export const TRADE_AND_OTHER_PAYABLES = "Trade and other payables";
+export const LOANS_NON_CURRENT = "Loans and borrowings (non-current)";
+export const LOANS_CURRENT = "Loans and borrowings (current)";
+export const FINANCE_INCOME = "Finance income";
+export const FINANCE_COSTS = "Finance costs";
 export const INCOME_TAX = "Income tax expense";
 
 /**
@@ -84,10 +105,15 @@ export type FlowClass =
   | "share-capital"
   | "dividends";
 
+/**
+ * A note line: what an account maps to (AccountMapping.lineItem), named as the illustrative notes
+ * disclose it (e.g. "Prepayments" in the trade and other receivables note), rolling up into one face
+ * caption. A face caption with a single note line has a line of its own name (e.g. "Inventories").
+ */
 export type StatementLine = {
-  /** Unique name accounts map to; equals the caption except where a caption appears twice. */
+  /** Unique name accounts map to (the note line). */
   name: string;
-  /** The caption presented on the face. */
+  /** The face caption it rolls up into: the key of a LAYOUT caption of its statement, e.g. "Trade and other receivables". */
   caption: string;
   statement: StatementName;
   /** The section the caption sits under on the statement of financial position. */
@@ -99,7 +125,7 @@ export type StatementLine = {
   equity?: boolean;
   /** Retained earnings: the TB is before closing entries, so the year's profit is added. */
   includesProfit?: boolean;
-  /** Earlier names still accepted in account mappings carried forward. */
+  /** Earlier names still accepted in account mappings carried forward (FY2026 v1 line names included). */
   aliases?: string[];
 };
 
@@ -109,38 +135,58 @@ const EQ = "Equity";
 const NCL = "Non-current liabilities";
 const CL = "Current liabilities";
 
-type LineSpec = Omit<StatementLine, "caption" | "section"> & { caption?: string; section?: string };
-const sofp = (section: string, spec: Omit<LineSpec, "statement" | "section">): StatementLine => ({ caption: spec.name, ...spec, statement: SOFP, section });
-const pl = (spec: Omit<LineSpec, "statement" | "presented">): StatementLine => ({ caption: spec.name, section: null, ...spec, statement: PL, presented: "credit" });
+type LineSpec = Omit<StatementLine, "caption" | "section" | "statement" | "presented">;
+/** A note line on the statement of financial position, under a face caption (by default one of its own name). */
+const sofp = (section: string, presented: "debit" | "credit", spec: LineSpec, caption = spec.name): StatementLine => ({ ...spec, caption, statement: SOFP, section, presented });
+const pl = (spec: LineSpec, caption = spec.name): StatementLine => ({ ...spec, caption, statement: PL, section: null, presented: "credit" });
 
-/** Statement lines every TB account must map to, in presentation order. */
+/** Note lines every TB account must map to, in presentation order (each face caption's lines together). */
 export const STATEMENT_LINES: StatementLine[] = [
-  sofp(NCA, { name: PPE, presented: "debit", cycle: "Fixed assets cycle", flow: "depreciating" }),
-  sofp(NCA, { name: "Right-of-use assets", presented: "debit", cycle: "Fixed assets cycle", flow: "depreciating" }),
-  sofp(NCA, { name: "Intangible assets", presented: "debit", cycle: "Fixed assets cycle", flow: "amortising" }),
-  sofp(CA, { name: "Inventories", presented: "debit", cycle: "Purchases and payables cycle", flow: "working-capital" }),
-  sofp(CA, { name: TRADE_RECEIVABLES, presented: "debit", cycle: REVENUE_CYCLE, flow: "working-capital" }),
-  sofp(CA, { name: "Prepayments and other receivables", presented: "debit", cycle: "Overheads cycle", flow: "working-capital" }),
-  sofp(CA, { name: CASH, presented: "debit", cycle: "Treasury and financing cycle", flow: "cash" }),
-  sofp(EQ, { name: SHARE_CAPITAL, presented: "credit", cycle: "Equity cycle", flow: "share-capital", equity: true }),
-  sofp(EQ, { name: RETAINED_EARNINGS, presented: "credit", cycle: "Equity cycle", flow: "dividends", equity: true, includesProfit: true }),
-  sofp(NCL, { name: "Loans and borrowings (non-current)", caption: "Loans and borrowings", presented: "credit", cycle: "Treasury and financing cycle", flow: "borrowings" }),
-  sofp(NCL, { name: "Lease liabilities (non-current)", caption: "Lease liabilities", presented: "credit", cycle: "Treasury and financing cycle", flow: "leases" }),
-  sofp(NCL, { name: "Deferred tax liabilities", presented: "credit", cycle: "Tax cycle", flow: "tax" }),
-  sofp(CL, { name: "Trade and other payables", presented: "credit", cycle: "Purchases and payables cycle", flow: "working-capital" }),
-  sofp(CL, { name: "Loans and borrowings (current)", caption: "Loans and borrowings", presented: "credit", cycle: "Treasury and financing cycle", flow: "borrowings" }),
-  sofp(CL, { name: "Lease liabilities (current)", caption: "Lease liabilities", presented: "credit", cycle: "Treasury and financing cycle", flow: "leases" }),
-  sofp(CL, { name: "Current tax liabilities", presented: "credit", cycle: "Tax cycle", flow: "tax" }),
-  sofp(CL, { name: "Provisions", presented: "credit", cycle: "Overheads cycle", flow: "working-capital" }),
+  // Property, plant and equipment by class (KPMG note 21), with motor vehicles as a class of its own.
+  sofp(NCA, "debit", { name: "Land and buildings", cycle: FIXED_ASSETS, flow: "depreciating" }, PPE),
+  sofp(NCA, "debit", { name: "Plant and equipment", cycle: FIXED_ASSETS, flow: "depreciating", aliases: [PPE, "Plant and machinery"] }, PPE),
+  sofp(NCA, "debit", { name: "Fixtures and fittings", cycle: FIXED_ASSETS, flow: "depreciating" }, PPE),
+  sofp(NCA, "debit", { name: "Motor vehicles", cycle: FIXED_ASSETS, flow: "depreciating" }, PPE),
+  sofp(NCA, "debit", { name: "Right-of-use assets", cycle: FIXED_ASSETS, flow: "depreciating" }),
+  sofp(NCA, "debit", { name: "Intangible assets", cycle: FIXED_ASSETS, flow: "amortising" }),
+  sofp(CA, "debit", { name: "Inventories", cycle: PURCHASES, flow: "working-capital" }),
+  // Trade and other receivables (Deloitte note 31): trade receivables, loss allowance, other receivables,
+  // prepayments. Trade receivables is one line with two components, gross and the loss allowance.
+  sofp(CA, "debit", { name: TRADE_RECEIVABLES, cycle: REVENUE_CYCLE, flow: "working-capital" }, TRADE_AND_OTHER_RECEIVABLES),
+  sofp(CA, "debit", { name: "Other receivables", cycle: OVERHEADS, flow: "working-capital" }, TRADE_AND_OTHER_RECEIVABLES),
+  sofp(CA, "debit", { name: "Prepayments", cycle: OVERHEADS, flow: "working-capital", aliases: ["Prepayments and other receivables"] }, TRADE_AND_OTHER_RECEIVABLES),
+  // Cash and cash equivalents (KPMG note 19; IAS 7.6: cash on hand and demand deposits).
+  sofp(CA, "debit", { name: "Bank balances", cycle: TREASURY, flow: "cash", aliases: [CASH] }, CASH),
+  sofp(CA, "debit", { name: "Cash on hand", cycle: TREASURY, flow: "cash", aliases: ["Cash in hand", "Petty cash"] }, CASH),
+  sofp(EQ, "credit", { name: SHARE_CAPITAL, cycle: EQUITY, flow: "share-capital", equity: true }),
+  sofp(EQ, "credit", { name: RETAINED_EARNINGS, cycle: EQUITY, flow: "dividends", equity: true, includesProfit: true }),
+  // Loans and borrowings (KPMG note 28, Deloitte note 32): bank loans and overdrafts.
+  sofp(NCL, "credit", { name: "Bank loans (non-current)", cycle: TREASURY, flow: "borrowings", aliases: [LOANS_NON_CURRENT] }, LOANS_NON_CURRENT),
+  sofp(NCL, "credit", { name: "Lease liabilities (non-current)", cycle: TREASURY, flow: "leases" }),
+  sofp(NCL, "credit", { name: "Deferred tax liabilities", cycle: TAX, flow: "tax" }),
+  // Trade and other payables (KPMG note 29, Deloitte note 37).
+  sofp(CL, "credit", { name: "Trade payables", cycle: PURCHASES, flow: "working-capital", aliases: [TRADE_AND_OTHER_PAYABLES] }, TRADE_AND_OTHER_PAYABLES),
+  sofp(CL, "credit", { name: "Accrued expenses", cycle: PURCHASES, flow: "working-capital", aliases: ["Accruals"] }, TRADE_AND_OTHER_PAYABLES),
+  sofp(CL, "credit", { name: "Other taxation and social security", cycle: PURCHASES, flow: "working-capital" }, TRADE_AND_OTHER_PAYABLES),
+  sofp(CL, "credit", { name: "Other payables", cycle: PURCHASES, flow: "working-capital" }, TRADE_AND_OTHER_PAYABLES),
+  sofp(CL, "credit", { name: "Bank loans (current)", cycle: TREASURY, flow: "borrowings", aliases: [LOANS_CURRENT] }, LOANS_CURRENT),
+  sofp(CL, "credit", { name: "Bank overdrafts", cycle: TREASURY, flow: "borrowings" }, LOANS_CURRENT),
+  sofp(CL, "credit", { name: "Lease liabilities (current)", cycle: TREASURY, flow: "leases" }),
+  sofp(CL, "credit", { name: "Current tax liabilities", cycle: TAX, flow: "tax" }),
+  sofp(CL, "credit", { name: "Provisions", cycle: OVERHEADS, flow: "working-capital" }),
   pl({ name: REVENUE, cycle: REVENUE_CYCLE, flow: "operating" }),
-  pl({ name: "Cost of sales", cycle: "Purchases and payables cycle", flow: "operating" }),
-  pl({ name: "Other income", cycle: "Overheads cycle", flow: "operating" }),
-  pl({ name: "Distribution costs", cycle: "Overheads cycle", flow: "operating" }),
-  pl({ name: "Administrative expenses", cycle: "Overheads cycle", flow: "operating" }),
+  pl({ name: "Cost of sales", cycle: PURCHASES, flow: "operating" }),
+  pl({ name: "Other income", cycle: OVERHEADS, flow: "operating" }),
+  pl({ name: "Distribution costs", cycle: OVERHEADS, flow: "operating" }),
+  pl({ name: "Administrative expenses", cycle: OVERHEADS, flow: "operating" }),
   pl({ name: IMPAIRMENT, cycle: REVENUE_CYCLE, flow: "operating", aliases: ["Impairment losses on trade receivables", "Impairment loss on trade receivables and contract assets"] }),
-  pl({ name: "Finance income", cycle: "Treasury and financing cycle", flow: "interest-received" }),
-  pl({ name: "Finance costs", cycle: "Treasury and financing cycle", flow: "interest-paid" }),
-  pl({ name: INCOME_TAX, cycle: "Tax cycle", flow: "tax" }),
+  pl({ name: FINANCE_INCOME, cycle: TREASURY, flow: "interest-received" }),
+  // Finance costs (Deloitte note 11): interest on bank overdrafts and loans, interest on lease liabilities.
+  pl({ name: "Interest on bank overdrafts and loans", cycle: TREASURY, flow: "interest-paid", aliases: [FINANCE_COSTS] }, FINANCE_COSTS),
+  pl({ name: "Interest on lease liabilities", cycle: TREASURY, flow: "interest-paid" }, FINANCE_COSTS),
+  // Income tax expense (KPMG note 14): current tax expense and deferred tax expense.
+  pl({ name: "Current tax expense", cycle: TAX, flow: "tax", aliases: [INCOME_TAX] }, INCOME_TAX),
+  pl({ name: "Deferred tax expense", cycle: TAX, flow: "tax" }, INCOME_TAX),
 ];
 
 /** Line items the revenue cycle examines in depth. */
@@ -149,8 +195,19 @@ export const DEEP_LINE_ITEMS = new Set([TRADE_RECEIVABLES, REVENUE, IMPAIRMENT])
 const key = (s: string) => s.trim().toLowerCase();
 const BY_NAME = new Map(STATEMENT_LINES.flatMap((l) => [l.name, ...(l.aliases ?? [])].map((n) => [key(n), l] as const)));
 
-/** The statement line of a name or one of its earlier names. */
+/**
+ * The note line of a name or one of its earlier names. A face caption's name resolves to the note
+ * line that took it over (e.g. "Trade and other payables" → "Trade payables"), so never use it to
+ * look up a caption: use linesOf.
+ */
 export const lineByName = (name: string) => BY_NAME.get(key(name));
+
+/** The note lines a face caption rolls up into, in presentation order. */
+export const linesOf = (statement: StatementName, caption: string) => STATEMENT_LINES.filter((l) => l.statement === statement && l.caption === caption);
+
+/** A face caption's balance from a balance by note line (debit positive). */
+export const captionBalance = (balance: (line: string) => number, statement: StatementName, caption: string) =>
+  round2(linesOf(statement, caption).reduce((s, l) => s + balance(l.name), 0));
 
 /** The SOCE columns of the template, left to right before the total. */
 export const EQUITY_COLUMNS = [SHARE_CAPITAL, RETAINED_EARNINGS] as const;
@@ -161,11 +218,11 @@ export const SOCE_CLOSING = "Balance at 31 December";
 // Captions and how each is rebuilt
 // ---------------------------------------------------------------------------
 
-/** Balances the rebuild works from, by statement line, debit positive. */
+/** Balances the rebuild works from, by note line, debit positive. */
 export type RebuildContext = {
   closing: (line: string) => number;
   opening: (line: string) => number;
-  /** The year's journal entries, as legs by statement line, analysed for the statement of cash flows. */
+  /** The year's journal entries, as legs by note line, analysed for the statement of cash flows. */
   flows: CashFlows;
 };
 
@@ -179,6 +236,18 @@ type CaptionPlace = {
   column?: string;
   /** Older presented captions still recognised. */
   aliases?: string[];
+  /**
+   * Earlier template keys (and presented captions) this caption replaces by their sum, e.g. "Trade
+   * receivables" and "Prepayments and other receivables" for "Trade and other receivables": last
+   * year's figures recorded under them still give the comparative, and a client's statements that
+   * still present them separately are read as this caption.
+   */
+  formerly?: string[];
+  /**
+   * Recognised on older layouts only (other comprehensive income): not part of the template's
+   * statements, examined only when the client presents it.
+   */
+  legacy?: boolean;
 };
 
 export type Caption = CaptionPlace &
@@ -194,20 +263,34 @@ const plLines = STATEMENT_LINES.filter((l) => l.statement === PL);
 /** Profit for the year from a pre-closing TB (debit-positive P&L balances, so the sum's negative). */
 export const profitOf = (c: Pick<RebuildContext, "closing">) => -round2(plLines.reduce((s, l) => s + c.closing(l.name), 0));
 
+/** A note line's figure as presented (assets positive, liabilities, equity and income positive, expenses negative). */
 export const lineFigure = (l: StatementLine) => (c: RebuildContext) => {
-  const v = l.presented === "debit" ? c.closing(l.name) : -c.closing(l.name);
+  const v = round2(l.presented === "debit" ? c.closing(l.name) : -c.closing(l.name));
   return l.includesProfit ? round2(v + profitOf(c)) : v;
 };
 
 /** Increase in a credit balance (equity) over the year, before closing entries. */
 const creditIncrease = (line: string) => (c: RebuildContext) => -round2(c.closing(line) - c.opening(line));
-/** Working-capital change as the cash flow statement presents it: an increase in an asset is negative. */
-const workingCapital = (line: string) => (c: RebuildContext) => -round2(c.closing(line) - c.opening(line) - c.flows.excluded(line));
+/** Working-capital change of a face caption as the cash flow statement presents it: an increase in an asset is negative. */
+const workingCapital = (caption: string) => (c: RebuildContext) =>
+  -round2(linesOf(SOFP, caption).reduce((s, l) => s + c.closing(l.name) - c.opening(l.name) - c.flows.excluded(l.name), 0));
 
-const line = (name: string, extra: Partial<CaptionPlace> = {}): Caption => {
-  const l = lineByName(name)!;
-  return { key: l.name, caption: l.caption, ...(l.section ? { section: l.section } : {}), ...extra, kind: "line", rebuild: lineFigure(l) };
+/** A face caption on the statement of financial position or of profit or loss: the sum of its note lines. */
+const face = (statement: StatementName, key: string, extra: Partial<CaptionPlace> = {}): Caption => {
+  const lines = linesOf(statement, key);
+  if (!lines.length) throw new Error(`No note line rolls up into ${key}.`);
+  const section = lines[0].section;
+  return {
+    key,
+    caption: key,
+    ...(section ? { section } : {}),
+    ...extra,
+    kind: "line",
+    rebuild: (c) => round2(lines.reduce((s, l) => s + lineFigure(l)(c), 0)),
+  };
 };
+const sofpFace = (k: string, extra: Partial<CaptionPlace> = {}) => face(SOFP, k, extra);
+const plFace = (k: string, extra: Partial<CaptionPlace> = {}) => face(PL, k, extra);
 const total = (caption: string, of: string[], extra: Partial<CaptionPlace> & { alsoOf?: string[] } = {}): Caption => ({ key: caption, caption, ...extra, kind: "total", of });
 const figure = (caption: string, rebuild: (c: RebuildContext) => number, extra: Partial<CaptionPlace> = {}): Caption => ({ key: caption, caption, ...extra, kind: "line", rebuild });
 
@@ -231,8 +314,7 @@ const OPERATING_ADJUSTMENTS = [
   "Amortisation",
   "Net finance costs",
   "Change in inventories",
-  "Change in trade receivables",
-  "Change in prepayments and other receivables",
+  "Change in trade and other receivables",
   "Change in trade and other payables",
   "Change in provisions",
 ];
@@ -240,50 +322,49 @@ const OPERATING_ADJUSTMENTS = [
 /** Every caption of the four statements, in presentation order. */
 export const LAYOUT: Record<StatementName, Caption[]> = {
   [SOFP]: [
-    line(PPE),
-    line("Right-of-use assets"),
-    line("Intangible assets"),
+    sofpFace(PPE),
+    sofpFace("Right-of-use assets"),
+    sofpFace("Intangible assets"),
     total("Total non-current assets", [PPE, "Right-of-use assets", "Intangible assets"], { section: NCA }),
-    line("Inventories"),
-    line(TRADE_RECEIVABLES),
-    line("Prepayments and other receivables"),
-    line(CASH),
-    total("Total current assets", ["Inventories", TRADE_RECEIVABLES, "Prepayments and other receivables", CASH], { section: CA }),
+    sofpFace("Inventories"),
+    sofpFace(TRADE_AND_OTHER_RECEIVABLES, { formerly: [TRADE_RECEIVABLES, "Prepayments and other receivables"] }),
+    sofpFace(CASH),
+    total("Total current assets", ["Inventories", TRADE_AND_OTHER_RECEIVABLES, CASH], { section: CA }),
     total("Total assets", ["Total non-current assets", "Total current assets"]),
-    line(SHARE_CAPITAL),
-    line(RETAINED_EARNINGS),
+    sofpFace(SHARE_CAPITAL),
+    sofpFace(RETAINED_EARNINGS),
     total("Total equity", [SHARE_CAPITAL, RETAINED_EARNINGS], { section: EQ }),
-    line("Loans and borrowings (non-current)"),
-    line("Lease liabilities (non-current)"),
-    line("Deferred tax liabilities"),
-    total("Total non-current liabilities", ["Loans and borrowings (non-current)", "Lease liabilities (non-current)", "Deferred tax liabilities"], { section: NCL }),
-    line("Trade and other payables"),
-    line("Loans and borrowings (current)"),
-    line("Lease liabilities (current)"),
-    line("Current tax liabilities"),
-    line("Provisions"),
-    total("Total current liabilities", ["Trade and other payables", "Loans and borrowings (current)", "Lease liabilities (current)", "Current tax liabilities", "Provisions"], { section: CL }),
+    sofpFace(LOANS_NON_CURRENT, { caption: "Loans and borrowings" }),
+    sofpFace("Lease liabilities (non-current)", { caption: "Lease liabilities" }),
+    sofpFace("Deferred tax liabilities"),
+    total("Total non-current liabilities", [LOANS_NON_CURRENT, "Lease liabilities (non-current)", "Deferred tax liabilities"], { section: NCL }),
+    sofpFace(TRADE_AND_OTHER_PAYABLES),
+    sofpFace(LOANS_CURRENT, { caption: "Loans and borrowings" }),
+    sofpFace("Lease liabilities (current)", { caption: "Lease liabilities" }),
+    sofpFace("Current tax liabilities"),
+    sofpFace("Provisions"),
+    total("Total current liabilities", [TRADE_AND_OTHER_PAYABLES, LOANS_CURRENT, "Lease liabilities (current)", "Current tax liabilities", "Provisions"], { section: CL }),
     total("Total liabilities", ["Total non-current liabilities", "Total current liabilities"]),
     total("Total equity and liabilities", ["Total equity", "Total liabilities"]),
   ],
   [PL]: [
-    line(REVENUE),
-    line("Cost of sales"),
+    plFace(REVENUE),
+    plFace("Cost of sales"),
     total("Gross profit", [REVENUE, "Cost of sales"]),
-    line("Other income"),
-    line("Distribution costs"),
-    line("Administrative expenses"),
-    line(IMPAIRMENT, { aliases: ["Impairment losses on trade receivables", "Impairment loss on trade receivables and contract assets"] }),
+    plFace("Other income"),
+    plFace("Distribution costs"),
+    plFace("Administrative expenses"),
+    plFace(IMPAIRMENT, { aliases: ["Impairment losses on trade receivables", "Impairment loss on trade receivables and contract assets"] }),
     total("Operating profit", ["Gross profit", "Other income", "Distribution costs", "Administrative expenses", IMPAIRMENT], { aliases: ["Results from operating activities"] }),
-    line("Finance income"),
-    line("Finance costs"),
-    total("Net finance costs", ["Finance income", "Finance costs"]),
+    plFace(FINANCE_INCOME),
+    plFace(FINANCE_COSTS),
+    total("Net finance costs", [FINANCE_INCOME, FINANCE_COSTS]),
     total("Profit before tax", ["Operating profit", "Net finance costs"]),
-    line(INCOME_TAX),
+    plFace(INCOME_TAX),
     total("Profit for the year", ["Profit before tax", INCOME_TAX], { aliases: ["Profit"] }),
-    // No item of other comprehensive income is in the template: the caption is always nil.
-    figure("Other comprehensive income", () => 0),
-    total("Total comprehensive income for the year", ["Profit for the year", "Other comprehensive income"], { aliases: ["Total comprehensive income"] }),
+    // No item of other comprehensive income is in the template: recognised on older layouts only.
+    figure("Other comprehensive income", () => 0, { legacy: true }),
+    total("Total comprehensive income for the year", ["Profit for the year", "Other comprehensive income"], { aliases: ["Total comprehensive income"], legacy: true }),
   ],
   [SOCE]: [
     inColumn(SOCE_OPENING, SHARE_CAPITAL, (c) => -c.opening(SHARE_CAPITAL)),
@@ -318,11 +399,13 @@ export const LAYOUT: Record<StatementName, Caption[]> = {
     { key: "Profit before tax", caption: "Profit before tax", section: OPS, kind: "carried", from: [PL, "Profit before tax"] },
     figure("Depreciation", (c) => c.flows.depreciation, { section: OPS }),
     figure("Amortisation", (c) => c.flows.amortisation, { section: OPS }),
-    figure("Net finance costs", (c) => round2(c.closing("Finance income") + c.closing("Finance costs")), { section: OPS }),
+    figure("Net finance costs", (c) => round2(captionBalance(c.closing, PL, FINANCE_INCOME) + captionBalance(c.closing, PL, FINANCE_COSTS)), { section: OPS }),
     figure("Change in inventories", workingCapital("Inventories"), { section: OPS }),
-    figure("Change in trade receivables", workingCapital(TRADE_RECEIVABLES), { section: OPS }),
-    figure("Change in prepayments and other receivables", workingCapital("Prepayments and other receivables"), { section: OPS }),
-    figure("Change in trade and other payables", workingCapital("Trade and other payables"), { section: OPS }),
+    figure("Change in trade and other receivables", workingCapital(TRADE_AND_OTHER_RECEIVABLES), {
+      section: OPS,
+      formerly: ["Change in trade receivables", "Change in prepayments and other receivables"],
+    }),
+    figure("Change in trade and other payables", workingCapital(TRADE_AND_OTHER_PAYABLES), { section: OPS }),
     figure("Change in provisions", workingCapital("Provisions"), { section: OPS }),
     total("Cash generated from operating activities", OPERATING_ADJUSTMENTS, { section: OPS }),
     figure("Interest paid", (c) => c.flows.direct("interest-paid"), { section: OPS }),
@@ -345,10 +428,20 @@ export const LAYOUT: Record<StatementName, Caption[]> = {
     total("Net increase (decrease) in cash and cash equivalents", ["Net cash from operating activities", "Net cash used in investing activities", "Net cash from (used in) financing activities"], {
       aliases: ["Net increase in cash and cash equivalents", "Net decrease in cash and cash equivalents"],
     }),
-    figure("Cash and cash equivalents at 1 January", (c) => c.opening(CASH)),
+    figure("Cash and cash equivalents at 1 January", (c) => captionBalance(c.opening, SOFP, CASH)),
     total("Cash and cash equivalents at 31 December", ["Net increase (decrease) in cash and cash equivalents", "Cash and cash equivalents at 1 January"]),
   ],
 };
+
+/** The presented label of a note line's face caption, e.g. "Loans and borrowings" for "Bank loans (current)". */
+export const captionLabel = (l: StatementLine) => LAYOUT[l.statement].find((c) => c.key === l.caption)?.caption ?? l.caption;
+
+/** Last year's audited figure of a caption, from the figures recorded under its key or, before that, under its earlier keys. */
+export function auditedFigure(audited: Partial<Record<StatementName, Record<string, number>>>, statement: StatementName, c: Caption): number {
+  const figures = audited[statement] ?? {};
+  if (c.key in figures) return figures[c.key];
+  return round2((c.formerly ?? []).reduce((s, k) => s + (figures[k] ?? 0), 0));
+}
 
 /** Section headings each statement may carry (rows with a caption and no amounts). */
 export const SECTIONS: Record<StatementName, string[]> = {
@@ -370,8 +463,8 @@ export const CROSS_STATEMENT: { name: string; a: [StatementName, string]; b: [St
 // ---------------------------------------------------------------------------
 
 /**
- * One choice an account can map to: a note line as the disclosure notes present it (e.g. "Loss
- * allowance" under "Trade and other receivables"), grouped under its face caption.
+ * One choice an account can map to: a note line as the disclosure notes present it (e.g. "Trade
+ * receivables – loss allowance" under "Trade and other receivables"), grouped under its face caption.
  */
 export type AccountTarget = {
   /** What the auditor picks and the mapping table shows, unique, e.g. "Trade receivables – loss allowance". */
@@ -385,14 +478,23 @@ export type AccountTarget = {
   mapping: AccountMapping;
 };
 
+export const TRADE_RECEIVABLES_GROSS = "Trade receivables – gross";
+export const TRADE_RECEIVABLES_ALLOWANCE = "Trade receivables – loss allowance";
+/** Target labels of earlier versions, still understood. */
+const FORMER_TARGETS: Record<string, AccountMapping> = {
+  "trade receivables (gross)": { lineItem: TRADE_RECEIVABLES, component: "gross" },
+  "trade receivables (loss allowance)": { lineItem: TRADE_RECEIVABLES, component: "loss-allowance" },
+  "loss allowance": { lineItem: TRADE_RECEIVABLES, component: "loss-allowance" },
+};
+
 /** Every account-mapping target, in presentation order. */
 export function accountTargets(): AccountTarget[] {
   return STATEMENT_LINES.flatMap((l): AccountTarget[] => {
-    const base = { note: l.caption, statement: l.statement, section: l.section, cycle: l.cycle };
+    const base = { note: captionLabel(l), statement: l.statement, section: l.section, cycle: l.cycle };
     if (l.name !== TRADE_RECEIVABLES) return [{ ...base, target: l.name, mapping: { lineItem: l.name } }];
     return [
-      { ...base, target: "Trade receivables (gross)", mapping: { lineItem: l.name, component: "gross" } },
-      { ...base, target: "Trade receivables (loss allowance)", mapping: { lineItem: l.name, component: "loss-allowance" } },
+      { ...base, target: TRADE_RECEIVABLES_GROSS, mapping: { lineItem: l.name, component: "gross" } },
+      { ...base, target: TRADE_RECEIVABLES_ALLOWANCE, mapping: { lineItem: l.name, component: "loss-allowance" } },
     ];
   });
 }
@@ -401,13 +503,18 @@ export function accountTargets(): AccountTarget[] {
 export function targetOfMapping(m: AccountMapping): string | null {
   const l = lineByName(m.lineItem);
   if (!l) return null;
-  const t = accountTargets().find((t) => t.mapping.lineItem === l.name && (t.mapping.component ?? null) === (l.name === TRADE_RECEIVABLES ? (m.component ?? "gross") : null));
-  return t?.target ?? null;
+  if (l.name === TRADE_RECEIVABLES) return m.component === "loss-allowance" ? TRADE_RECEIVABLES_ALLOWANCE : TRADE_RECEIVABLES_GROSS;
+  return l.name;
 }
 
-/** The account mapping a target stands for, or null for an unknown target. */
+/** The account mapping a target stands for (earlier target labels and line names included), or null for an unknown target. */
 export function mappingOfTarget(target: string): AccountMapping | null {
-  return accountTargets().find((t) => t.target === target)?.mapping ?? null;
+  const exact = accountTargets().find((t) => t.target === target)?.mapping;
+  if (exact) return exact;
+  const former = FORMER_TARGETS[key(target)];
+  if (former) return former;
+  const l = lineByName(target);
+  return l && l.name !== TRADE_RECEIVABLES ? { lineItem: l.name } : null;
 }
 
 const LONG_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });

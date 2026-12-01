@@ -8,9 +8,13 @@
  *   NEXT_PUBLIC_SUPABASE_URL=… SUPABASE_SECRET_KEY=… DEMO_PASSWORD=… npm run seed:demo
  *
  * Safe to re-run: it stops if the demo firm already exists (the demo files are rewritten).
- * Each FY2025 closing is the fixture's `prior` (a PriorYear on the IAS 1 statements template, FY2026 v1);
- * a database seeded before that template keeps the old figures until the demo firm is removed and
- * seeded again. To rewrite only the demo files, without touching any database:
+ * Each FY2025 closing is the fixture's `prior` (a PriorYear on the IAS 1 statements template, FY2026 v2,
+ * whose figures are keyed by its face captions, e.g. "Trade and other receivables"), and Harbour's
+ * carried-forward mapping maps each account to its note line (e.g. 1300 → Prepayments, 2100 →
+ * Accrued expenses). A database seeded on FY2026 v1 still runs: v1 line names resolve to the note
+ * lines that took them over and v1 captions still give the comparatives, but the notes group v1
+ * mappings coarsely until the demo firm is removed and seeded again. To rewrite only the demo files,
+ * without touching any database:
  *
  *   npx tsx scripts/write-demo-files.ts
  */

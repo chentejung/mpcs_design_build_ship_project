@@ -82,9 +82,17 @@ added them, but haven't run them on this machine yet.
 
 ### Applying the fixes to the live project (order matters)
 
-1. Apply migration `0011` to the live database **before** deploying the code. The new code calls
-   `claim_suggestion_call()`, and until it exists every AI request would get a 429. The old code
-   keeps working once `0011` is applied.
+1. ✅ **Done December 1.** Applied migration `0011` to the live database **before** deploying the
+   code. The new code calls `claim_suggestion_call()`, and until it exists every AI request would
+   get a 429; the old code keeps working once `0011` is applied.
+   - **Rehearsal first:** I ran it on the live database in a transaction that rolls itself back,
+     acting as a real engagement manager. All 14 tables were still readable, and saving settings,
+     the auditor's name and mappings, and the rate-limit call all worked. Planting a suggestion,
+     deleting clients, renaming the firm, TRUNCATE and signed-out reads were all refused.
+   - **After applying:** `anon` has no SELECT on `engagements`, `authenticated` has no TRUNCATE on
+     `runs`, and the bucket limit is 4 MB. A signed-out call to
+     `/rest/v1/engagements` with the publishable key now returns `401` with "permission denied for
+     table engagements".
 2. Deploy the code.
 3. Apply migration `0012`. The old code stores every upload as `application/octet-stream`, which
    `0012` would reject.

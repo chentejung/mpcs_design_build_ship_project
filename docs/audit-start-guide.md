@@ -155,9 +155,9 @@ Upload a corrected or new file into its folder and say "audit start" again. The 
 | Area | Depth |
 |---|---|
 | Trade receivables (gross and loss allowance), revenue, impairment losses on trade receivables | Deep: rebuilt from last year's audited closing and every journal line; compared with the schedule, TB and aged listing; provision matrix re-performed; cross-checks to revenue, impairment loss and cash; difference explanations; journal entry tests |
-| Every other line item | Shallow: last year's audited closing + the year's journal lines = TB |
-| All four primary statements | Compared with the rebuilt figures (face, casting, cross-statement, comparatives) when the stop rule does not fire |
-| Notes | Not examined yet |
+| Every other note line (and the revenue cycle's when the auditor did not choose it) | Shallow: last year's audited closing + the year's journal lines = TB |
+| All four primary statements | Compared with the rebuilt figures (face, casting, cross-statement, comparatives) when the stop rule does not fire; presented in every run (`financialStatements`: audited once the stop rule passed, otherwise a draft), titled "Consolidated …" for a group |
+| Notes | The client's notes are not examined yet; each run presents one note per face caption with several note lines (e.g. Trade and other receivables: trade receivables, loss allowance, other receivables, prepayments), listing the accounts behind each line |
 
 ## 9. Checking against the answer keys
 

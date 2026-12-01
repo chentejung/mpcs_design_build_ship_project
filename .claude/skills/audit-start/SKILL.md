@@ -61,7 +61,7 @@ When the auditor asks where the engagement stands ("audit status"), run `$A stat
 
 ## Adding a cycle
 
-A cycle's checks belong in the engine: its statement lines in `catalogue.ts`, its upload slots in `templates.ts`, a cycle module like `revenueCycle.ts` called from `examine.ts`, and its slots and folders in `web/src/lib/folder/layout.ts` (`SLOT_PATHS`, `CYCLES`). Then add a cycle agent in `.claude/agents/<agent>.md` and one line-item skill per line item. The orchestrator steps do not change. Line items no cycle examines get the engine's shallow check.
+A cycle's checks belong in the engine: its note lines (what accounts map to, each under its face caption) in `catalogue.ts`, its upload slots in `templates.ts`, a cycle module like `revenueCycle.ts` called from `examine.ts`, and its slots and folders in `web/src/lib/folder/layout.ts` (`SLOT_PATHS`, `CYCLES`). Then add a cycle agent in `.claude/agents/<agent>.md` and one line-item skill per line item. The orchestrator steps do not change. Line items no cycle examines get the engine's shallow check.
 
 ## Testing
 

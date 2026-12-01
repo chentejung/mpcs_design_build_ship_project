@@ -71,8 +71,8 @@ Column names below are what the engine expects. A client file with different hea
 | `revenue/revenue/schedule.xlsx` | Journal lines | as journals: every line posted to revenue |
 | | Rollforward | Movement, Amount |
 
-A workbook with a single sheet is read whatever the sheet is called. The journal export must cover every month of the period exactly once, with nothing dated outside it. The Word statements follow the firm's statements template (IFRS single entity (IAS 1), FY2026 v1, ADR 0004): all four primary statements, each the first table after its heading.
-- Statement of financial position, statement of profit or loss and other comprehensive income, statement of cash flows: one column per year, headed by the current and prior year. A row with a caption and no amounts is a section heading ("Non-current liabilities", "Current liabilities"); it tells apart captions that appear twice, such as Loans and borrowings and Lease liabilities.
+A workbook with a single sheet is read whatever the sheet is called. The journal export must cover every month of the period exactly once, with nothing dated outside it. The Word statements follow the firm's statements template (IFRS single entity (IAS 1), FY2026 v2, ADR 0004): all four primary statements, each the first table after its heading (a group's "Consolidated statement of …" headings, and the older "Statement of profit or loss and other comprehensive income", are recognised too).
+- Statement of financial position, statement of profit or loss, statement of cash flows: one column per year, headed by the current and prior year. A row with a caption and no amounts is a section heading ("Non-current liabilities", "Current liabilities"); it tells apart captions that appear twice, such as Loans and borrowings and Lease liabilities. The face presents captions (e.g. Trade and other receivables); the note lines behind them are not on the face. Statements that still present Trade receivables and Prepayments and other receivables separately (template FY2026 v1) are read as their sum.
 - Statement of changes in equity: columns Share capital, Retained earnings and Total equity, with one block of rows per year from "Balance at 1 January <year>" to "Balance at 31 December <year>" (profit for the year, dividends, issue of share capital in between). A table with year columns holding the total only is also read; its component columns are then not examined.
 - The statement of cash flows uses the indirect method from profit before tax. The engine rebuilds every line from the journals: each entry's cash is attributed to the lines of its other legs, and non-cash charges against fixed assets are the depreciation and amortisation add-backs.
 
@@ -88,24 +88,28 @@ The closing balance should be a formula; a typed number is reported as a possibl
 
 ## Side files (written only after the auditor confirms)
 
-`shared/account-map.json`: every account on either trial balance, with its statement line and, for trade receivables, its component. Only entries with `"confirmed": true` reach the engine; a run is refused while any account lacks one. `scan` lists the accounts still to confirm, with a rule-based suggestion (from the TB's "Line item" column or the account name).
+`shared/account-map.json`: every account on either trial balance, with its note line and, for trade receivables, its component. Only entries with `"confirmed": true` reach the engine; a run is refused while any account lacks one. `scan` lists the accounts still to confirm, with a rule-based suggestion (from the TB's "Line item" column or the account name).
 ```json
 { "accounts": {
   "1100": { "lineItem": "Trade receivables", "component": "gross", "confirmed": true },
   "1150": { "lineItem": "Trade receivables", "component": "loss-allowance", "confirmed": true },
+  "1300": { "lineItem": "Prepayments", "confirmed": true },
   "4000": { "lineItem": "Revenue", "confirmed": true }
 } }
 ```
-Statement lines (the firm's statements template, IFRS single entity (IAS 1), FY2026 v1; `STATEMENT_LINES` in `web/src/lib/engine/catalogue.ts`), by cycle:
-- Revenue cycle (examined in depth): Revenue; Trade receivables; Impairment loss on trade receivables.
-- Purchases and payables cycle: Inventories; Trade and other payables; Cost of sales.
-- Fixed assets cycle: Property, plant and equipment; Right-of-use assets; Intangible assets.
-- Treasury and financing cycle: Cash and cash equivalents; Loans and borrowings (non-current); Loans and borrowings (current); Lease liabilities (non-current); Lease liabilities (current); Finance income; Finance costs.
-- Tax cycle: Deferred tax liabilities; Current tax liabilities; Income tax expense.
-- Equity cycle: Share capital; Retained earnings (map the dividends account here too: it is closed into retained earnings at the year-end).
-- Overheads cycle: Prepayments and other receivables; Provisions; Other income; Distribution costs; Administrative expenses.
+Note lines (the firm's statements template, IFRS single entity (IAS 1), FY2026 v2; `STATEMENT_LINES` in `web/src/lib/engine/catalogue.ts`): each account maps to the line its note discloses it in, which rolls up into a face caption. By face caption, with the cycle:
+- Property, plant and equipment (fixed assets): Land and buildings; Plant and equipment; Fixtures and fittings; Motor vehicles. Right-of-use assets; Intangible assets (fixed assets).
+- Inventories (purchases and payables).
+- Trade and other receivables: Trade receivables, gross and loss allowance components (revenue cycle, in depth); Other receivables; Prepayments (overheads).
+- Cash and cash equivalents (treasury and financing): Bank balances; Cash on hand.
+- Share capital; Retained earnings (equity; map the dividends account to Retained earnings too: it is closed into retained earnings at the year-end).
+- Loans and borrowings (treasury and financing): Bank loans (non-current); Bank loans (current); Bank overdrafts. Lease liabilities (non-current); Lease liabilities (current).
+- Deferred tax liabilities; Current tax liabilities (tax).
+- Trade and other payables (purchases and payables): Trade payables; Accrued expenses; Other taxation and social security; Other payables (a suspense account goes here).
+- Provisions (overheads).
+- Profit or loss: Revenue (revenue cycle, in depth); Cost of sales (purchases and payables); Other income, Distribution costs, Administrative expenses (overheads); Impairment loss on trade receivables (revenue cycle, in depth); Finance income; Finance costs: Interest on bank overdrafts and loans, Interest on lease liabilities (treasury and financing); Income tax expense: Current tax expense, Deferred tax expense (tax).
 
-Map an account to the line's exact name, including "(current)" or "(non-current)" for loans and lease liabilities. A mapping carried forward under the earlier name "Impairment losses on trade receivables" still counts.
+Map an account to the note line's exact name, including "(current)" or "(non-current)" for bank loans and lease liabilities. Mappings carried forward under an earlier name still count: "Impairment losses on trade receivables", and the FY2026 v1 lines, each read as the note line that took its name over ("Prepayments and other receivables" → Prepayments, "Trade and other payables" → Trade payables, "Cash and cash equivalents" → Bank balances, "Property, plant and equipment" → Plant and equipment, "Loans and borrowings (current)" → Bank loans (current), "Finance costs" → Interest on bank overdrafts and loans, "Income tax expense" → Current tax expense). Re-confirm them against the note lines so the notes group the accounts correctly.
 
 `<folder>/column-map.json`: per file in that folder, template column → the client's header (`"journals"` in `shared/` covers every file in `shared/journals/`). `scan` puts a ready-made proposal in `columnProposals` for each file whose headers do not fit.
 ```json

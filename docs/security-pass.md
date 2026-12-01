@@ -73,6 +73,7 @@ Supabase security advisor on the live project.
 | 4 | Headers: `Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`. | `next.config.ts` | `next build && next start`, then `curl -sI /login` shows all four headers. |
 | 5 | The status server refuses any Host other than `localhost` or `127.0.0.1`. | `scripts/serve-status.mjs` | `curl -H 'Host: evil.example' …` returns 403; the normal request returns 200; `../../etc/passwd` returns 404. |
 | 6 | The bucket rejects objects over 4 MB (`0011`) and accepts only the three file types (`0012`). Uploads are now stored with their real content type. | `0011`, `0012`, `workspace.ts` | Tests updated to upload with the spreadsheet content type. To check: upload a 5 MB file, or an `.html` file, straight to Storage as a preparer and confirm it's refused. |
+| 7 | Leaked-password protection needs Supabase Pro, and this project is on the Free plan, so it stays off. Instead, passwords must now contain lowercase and uppercase letters, digits and symbols, and changing a password requires signing in again. | Supabase dashboard (Authentication → Providers → Email) | Existing passwords still work: Supabase applies the new rules only when a password is set, and a successful sign-in just carries a weak-password warning that the login page ignores (checked in `@supabase/auth-js`). New passwords set on `/update-password` must meet the new rules. |
 | 8 | The download and suggestion routes check sign-in and return 401. | the three `route.ts` files | Running app, signed out: `/api/files/…`, `/api/runs/…/workpapers` and `POST /api/suggestions` all return 401. |
 | — | Deny rule for `.env` files. | `.claude/settings.json` | Claude Code refused to read a test `.env` and refused to write one through Bash. `.env.example` is still readable. |
 
@@ -93,16 +94,19 @@ added them, but haven't run them on this machine yet.
      `runs`, and the bucket limit is 4 MB. A signed-out call to
      `/rest/v1/engagements` with the publishable key now returns `401` with "permission denied for
      table engagements".
-2. Deploy the code.
-3. Apply migration `0012`. The old code stores every upload as `application/octet-stream`, which
-   `0012` would reject.
-4. Check it worked:
-   - Re-run the Supabase security advisor. `claim_suggestion_call` will join the intentional
-     warnings.
-   - Run this query; both should be false:
+2. ✅ **Done December 1.** Merged PR #17 and deployed it. Vercel's production build of the merge
+   commit `e4ececb` succeeded.
+3. ✅ **Done December 1.** Applied migration `0012` after the deploy, because the old code stored
+   every upload as `application/octet-stream`, which `0012` rejects. The bucket now accepts only
+   .xlsx, .docx and .pdf.
+4. Checked it worked:
+   - ✅ The Supabase security advisor shows only the expected warnings: six functions that any
+     signed-in user can call (the original five plus `claim_suggestion_call`), each of which checks
+     the caller's role, and leaked-password protection (finding 7).
+   - ✅ Both privileges come back false:
      `select has_table_privilege('anon','public.engagements','SELECT'), has_table_privilege('authenticated','public.runs','TRUNCATE');`
-   - Run `curl -sI <live-url>/login` and look for the headers.
-   - Sign in, ask for AI suggestions and upload a file, to confirm nothing broke.
+   - To do on the live site: run `curl -sI <live-url>/login` and look for the headers, then sign
+     in, ask for AI suggestions and upload a file, to confirm nothing broke.
 
 ## Still open
 
@@ -111,8 +115,10 @@ added them, but haven't run them on this machine yet.
   if the rules produce that answer, and AI only if it matches the cached suggestion. I left it for
   now because who confirmed and when are already stamped by the database, the label is advisory,
   and only an engagement's own preparers can save mappings.
-- **Password settings (finding 7).** These are dashboard settings: turn on leaked-password
-  protection (Auth → Password security; it may need the Pro plan) and secure password change.
+- **Leaked-password protection (finding 7).** This needs Supabase's Pro plan, which this project
+  isn't on. I accepted the gap for now, with the stronger password rules and the sign-in-again rule
+  for password changes in its place. If the app moves to Pro, turn it on under Authentication →
+  Password security.
 - **Client data sent to Anthropic.** Account names, column headers and sheet names go to the model
   for suggestions. Amounts aren't sent for mapping. A firm using this would need to cover that in
   its engagement terms and confidentiality policy.

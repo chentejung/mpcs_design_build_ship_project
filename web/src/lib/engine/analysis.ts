@@ -464,7 +464,14 @@ export function analyseChanges(input: AnalysisInput, ratios: KeyRatio[] = keyRat
         accountClause = `the year's profit of ${signed(currentProfit)}${others.map((x) => ` ${x.posted < 0 ? "less" : "plus"} ${amt(x.posted)} posted to ${describes(x.a, names)}`).join(",")}`;
       } else if (accountDrivers.length > 1 && f.change !== 0) {
         const top = accountDrivers.filter((d) => Math.abs(d.change ?? 0) >= Math.abs(f.change) * 0.2).slice(0, 2);
-        if (top.length) accountClause = top.map((d) => `${d.label} ${moved(d.priorYear ?? 0, d.currentYear ?? 0)}`).join(" and ");
+        // Drivers' changes are their contributions to the line's change: one that works against it
+        // (accumulated depreciation against additions) is told as offsetting it.
+        const told = (d: ChangeDriver) => `${d.label} ${moved(d.priorYear ?? 0, d.currentYear ?? 0)}`;
+        const towards = top.filter((d) => Math.sign(d.change ?? 0) === Math.sign(f.change));
+        const against = top.filter((d) => Math.sign(d.change ?? 0) !== Math.sign(f.change));
+        if (top.length)
+          accountClause =
+            towards.length && against.length ? `${towards.map(told).join(" and ")}, partly offset by ${against.map(told).join(" and ")}` : top.map(told).join(" and ");
       }
       // Balances with a rollforward, and retained earnings, get their procedures from those instead.
       const hasRollforward = (line.statement === SOFP && rollforwards.some((r) => r.lineItem === line.name)) || line.name === IMPAIRMENT;

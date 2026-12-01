@@ -34,7 +34,7 @@ describe("change analysis", () => {
     expect(flags).toEqual([...flags].sort((x, y) => Number(y) - Number(x)));
     const explained = analyses.filter((a) => a.needsExplanation);
     expect(explained.map((a) => Math.abs(a.change))).toEqual(explained.map((a) => Math.abs(a.change)).sort((x, y) => y - x));
-    expect(explained.map((a) => a.lineItem)).toEqual(["Revenue", "Retained earnings", "Property, plant and equipment", "Trade receivables"]);
+    expect(explained.map((a) => a.lineItem)).toEqual(["Revenue", "Retained earnings", "Trade receivables", "Plant and equipment"]);
   });
 
   it("explains each change by its accounts: the account drivers sum to the line's change", async () => {
@@ -87,12 +87,12 @@ describe("change analysis", () => {
 
   it("does not need an explanation for a line under both thresholds, though it is still analysed", async () => {
     const result = await run(await fixture("clean"));
-    const payables: ChangeAnalysis = of(result, "Trade and other payables");
+    const payables: ChangeAnalysis = of(result, "Trade payables");
 
     expect(Math.abs(payables.change)).toBeLessThan(result.settings.fluctuationAmount);
     expect(Math.abs(payables.changePercent!)).toBeLessThan(result.settings.fluctuationPercent);
     expect(payables.needsExplanation).toBe(false);
-    expect(payables.summary).toMatch(/^Up 490 \(2\.6%\) on last year/);
+    expect(payables.summary).toMatch(/^Up 210 \(1\.5%\) on last year/);
   });
 
   it("works without last year's monthly postings, against the year's monthly average", async () => {

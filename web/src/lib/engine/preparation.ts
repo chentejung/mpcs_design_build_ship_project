@@ -177,6 +177,8 @@ export type UnclassifiedLine = {
   amount: number;
   /** The other lines of the same journal entry. */
   otherSide: { account: string; accountName: string; description: string; amount: number }[];
+  /** A category the rules propose but leave to the auditor to confirm, with why. */
+  suggestion?: { category: LineCategory; reason: string };
   file: string;
   row: number;
 };
@@ -201,6 +203,16 @@ export function listUnclassifiedLines(input: { journals: UploadedFile[]; current
   const { unplaced } = classifyLines(journals, sets, {});
   const byEntry = groupByEntry(journals);
   const strip = (l: JournalLine) => ({ account: l.account, accountName: l.accountName, description: l.description, amount: l.amount });
+  /** Receivables moved in from a suspense account: a reclassification, until the auditor knows what the suspense balance was. */
+  const suggestionFor = (l: (typeof unplaced)[number]): UnclassifiedLine["suggestion"] => {
+    const others = (byEntry.get(l.entry) ?? []).filter((x) => x.account !== l.account);
+    if (l.component !== "gross" || !others.length || !others.every((x) => sets.suspense.has(x.account))) return undefined;
+    return {
+      category: "reclassification",
+      reason:
+        "The other side of this entry is a suspense account, so the ledger records no sale: the amount was moved from suspense into receivables. Find out what the suspense balance represents. If it is income that was never recorded, propose an adjustment (Dr suspense / Cr revenue) instead of treating it as a credit sale.",
+    };
+  };
   return {
     lines: unplaced.map((l) => ({
       id: l.id,
@@ -215,6 +227,7 @@ export function listUnclassifiedLines(input: { journals: UploadedFile[]; current
       otherSide: (byEntry.get(l.entry) ?? []).filter((x) => x.account !== l.account).map(strip),
       file: l.file,
       row: l.row,
+      suggestion: suggestionFor(l),
     })),
     problems: [],
   };

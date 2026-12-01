@@ -15,6 +15,8 @@ export type AccountSets = {
   impairment: Set<string>;
   tax: Set<string>;
   fx: Set<string>;
+  /** Suspense accounts, by their name on the trial balance: holding accounts that should be nil at year-end. */
+  suspense: Set<string>;
   componentOf: (account: string) => TradeReceivablesComponent | null;
 };
 
@@ -41,6 +43,7 @@ export function accountSets(accountMap: AccountMap, tb: TbRow[]): AccountSets {
     impairment: where(is(IMPAIRMENT)),
     tax: byName(/\b(vat|gst|sales tax|output tax)\b/i),
     fx: byName(/exchange/i),
+    suspense: new Set(tb.filter((r) => /\bsuspense\b/i.test(r.name)).map((r) => r.account)),
     componentOf: (a) => accountMap[a]?.component ?? null,
   };
 }

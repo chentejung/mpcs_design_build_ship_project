@@ -137,6 +137,15 @@ describe("listUnclassifiedLines", () => {
     expect(lines[0].allowedCategories).toContain("credit-sale");
   });
 
+  it("suggests a reclassification, not a sale, for receivables moved in from a suspense account, and says why", async () => {
+    const f = await fixture("messy");
+
+    const [line] = listUnclassifiedLines({ journals: f.files.journals!, currentTb: f.files.currentTb!, columnMaps: f.columnMaps, accountMap: f.accountMap }).lines;
+
+    expect(line.description).toMatch(/income posted to suspense/i);
+    expect(line.suggestion).toEqual({ category: "reclassification", reason: expect.stringContaining("Dr suspense / Cr revenue") });
+  });
+
   it("lists nothing when every line follows a rule", async () => {
     const f = await fixture("clean");
 

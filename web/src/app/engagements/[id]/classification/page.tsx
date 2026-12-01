@@ -67,8 +67,10 @@ export default async function Classification({ params }: PageProps<"/engagements
               label: `${r.entry} · ${r.date} · ${side(r.amount)} to ${r.account} ${r.accountName}`,
               detail: `"${r.description}" — other side: ${r.otherSide.map((o) => `${o.account} ${o.accountName} ${side(o.amount)}`).join("; ")}`,
               options: [...r.allowedCategories, "deferred"],
-              value: r.category,
-              source: r.source === "ai" ? "ai" : r.category ? "confirmed" : null,
+              // A saved choice wins; otherwise the rules' suggestion arrives pre-filled for the auditor to confirm or change.
+              value: r.category ?? r.suggestion?.category ?? null,
+              source: r.source === "ai" ? "ai" : r.category ? "confirmed" : r.suggestion ? "rule" : null,
+              note: r.category ? undefined : r.suggestion?.reason,
             }))}
           />
         )}

@@ -25,6 +25,9 @@ import type {
   UploadedFile,
 } from "./types";
 
+/** How Bayside describes the entry that put INV-1103 on the customer's account with its income in suspense. */
+const SUSPENSE_POSTING = "Income posted to suspense:";
+
 export type FixtureVariant = "clean" | "messy";
 
 export type ExpectedItem = { kind: string; lineItem: string | null; movement: string | null; difference: number; why: string };
@@ -593,10 +596,11 @@ function build(variant: FixtureVariant) {
       { account: "1100", amount: -amount },
     ]);
   }
-  // Messy: an invoice re-booked through suspense (no rule can place it).
+  // Messy: invoice INV-1103 was put on the customer's account with its income posted to suspense
+  // instead of revenue, so the ledger shows Dr receivables / Cr suspense and no sale (no rule places it).
   if (messy) {
     invoices.push({ no: "INV-1103", customer: "Orchid Retail", date: "2026-11-18", amount: 1250, account: "4000", credited: 0, received: 0 });
-    b.je("2026-11-18", "Re-booked INV-1103 Orchid Retail - cleared from suspense", [
+    b.je("2026-11-18", `${SUSPENSE_POSTING} INV-1103 Orchid Retail`, [
       { account: "1100", amount: 1250 },
       { account: "2900", amount: -1250 },
     ]);
@@ -907,7 +911,7 @@ export async function buildFixture(variant: FixtureVariant, options: FixtureOpti
   let schedLines = ar;
   const cls = (l: Line) => {
     if (l.account === "1150") return l.description.startsWith("Write-off") ? "wou" : "charge";
-    if (l.description.startsWith("Invoice") || l.description.startsWith("Re-booked")) return "sale";
+    if (l.description.startsWith("Invoice") || l.description.startsWith(SUSPENSE_POSTING)) return "sale";
     if (l.description.startsWith("Receipt")) return "receipt";
     if (l.description.startsWith("Credit note")) return "cn";
     if (l.description.startsWith("Write-off")) return "wo";
@@ -998,7 +1002,7 @@ export async function buildFixture(variant: FixtureVariant, options: FixtureOpti
 
   const classifications: Classifications = {};
   if (d.messy) {
-    const suspense = d.lines.find((l) => l.account === "1100" && l.description.startsWith("Re-booked"))!;
+    const suspense = d.lines.find((l) => l.account === "1100" && l.description.startsWith(SUSPENSE_POSTING))!;
     const id = `${suspense.entry}|1100|${suspense.amount.toFixed(2)}`;
     classifications[id] = { category: "deferred" };
     key.deferredLines.push({ id, description: suspense.description, amount: suspense.amount });
@@ -1014,7 +1018,7 @@ export async function buildFixture(variant: FixtureVariant, options: FixtureOpti
         lineItem: TR,
         movement: "Gross trade receivables: Credit sales",
         difference: 1250,
-        why: "Client counted the suspense re-booking as a credit sale; the auditor deferred it, so it stays unclassified",
+        why: "The client's schedule counts the suspense posting as a credit sale; the auditor deferred it, so it stays unclassified",
       },
       { kind: "rebuilt-vs-schedule", lineItem: TR, movement: "Gross trade receivables", difference: round2(90 + R), why: "Opening typo + missing receipt" },
       { kind: "schedule-vs-tb", lineItem: TR, movement: "Gross trade receivables", difference: round2(90 + R), why: "Opening typo + missing receipt" },
@@ -1029,6 +1033,7 @@ export async function buildFixture(variant: FixtureVariant, options: FixtureOpti
     );
     key.judgementFlags.push(
       { kind: "unclassified-lines", lineItem: TR, movement: "Gross trade receivables", difference: 1250, why: "Dr receivables / Cr suspense: no rule places it and the auditor deferred it" },
+      { kind: "suspense-balance", lineItem: "Trade and other payables", movement: null, difference: -1250, why: "INV-1103's income sits in suspense (credit 1,250) instead of revenue, so suspense is not cleared at the year-end" },
       { kind: "credit-balances", lineItem: TR, movement: null, difference: -500, why: "Westbay Hotels overpaid by 500" },
       { kind: "matrix-bucket-gross", lineItem: TR, movement: BUCKETS[d.kestrelBucket], difference: d.KESTREL, why: "Kestrel Stores (individually assessed) also counted in the matrix" },
       { kind: "allowance-vs-matrix", lineItem: TR, movement: "Loss allowance", difference: round2(d.KESTREL * rate), why: "Allowance double counts Kestrel Stores at the bucket rate" },

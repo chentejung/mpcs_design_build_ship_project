@@ -16,6 +16,8 @@ export type MappingRow = {
   source: string | null;
   /** Rows with a group get a heading above the first of them (e.g. the file a column is in). */
   group?: string;
+  /** Why the rules propose this value (shown under the row until the auditor changes it). */
+  note?: string;
 };
 
 type SavedSource = "rule" | "ai" | "manual";
@@ -126,6 +128,11 @@ export function MappingTable({
                   <div className="font-medium">{r.label}</div>
                   {r.detail && <div className="text-xs text-slate-600">{r.detail}</div>}
                   {r.reasoning && <div className="mt-1 text-xs text-blue-800">AI: {r.reasoning}</div>}
+                  {r.note && r.source === "rule" && (
+                    <div className="mt-1 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-950">
+                      <span aria-hidden>⚠ </span>Suggested by rule: {r.note}
+                    </div>
+                  )}
                 </td>
                 <td className="w-80 py-2 pr-3 align-top">
                   <select aria-label={`Map ${r.label}`} className={`${inputClass} w-full`} value={r.value ?? ""} disabled={!editable} onChange={(e) => choose(r.id, e.target.value)}>

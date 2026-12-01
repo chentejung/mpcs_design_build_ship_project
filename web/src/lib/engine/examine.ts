@@ -119,6 +119,21 @@ export async function examineEngagement(input: EngagementInput): Promise<RunResu
     });
   }
 
+  // A suspense account is a holding account: any balance left at year-end is unexplained.
+  for (const account of [...sets.suspense].sort()) {
+    const balance = tb[account] ?? 0;
+    const name = data.tb.find((r) => r.account === account)?.name ?? account;
+    findings.judgement({
+      kind: "suspense-balance",
+      lineItem: sets.lineOf(account),
+      keySuffix: account,
+      description: `Suspense account ${account} (${name}) is not cleared at the year-end: ${balance > 0 ? "debit" : "credit"} balance of ${Math.abs(balance)}. Find out what it represents and clear it to the right accounts before the statements are finalised; it is presented within ${sets.lineOf(account) ?? "an unmapped line"} only because every account must be mapped.`,
+      expected: 0,
+      actual: balance,
+      sources: [TB_SRC],
+    });
+  }
+
   const stopped = findings.differences.length > 0;
 
   // -------------------------------------------------------------------------

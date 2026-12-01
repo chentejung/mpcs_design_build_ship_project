@@ -177,7 +177,7 @@ describe("ChangeAnalysisView", () => {
 
   it("says so when the run predates the analysis", () => {
     const html = renderToStaticMarkup(<ChangeAnalysisView analyses={undefined} />);
-    expect(html).toContain("This run was recorded before the initial analytical review; run again to see it.");
+    expect(html).toContain("This run has no initial analytical review: runs recorded before the examination produced it have none.");
   });
 });
 
@@ -191,6 +191,6 @@ describe("RatiosTable and NotInThisRun", () => {
   });
 
   it("writes the note for an older run", () => {
-    expect(renderToStaticMarkup(<NotInThisRun what="the presented statements" />)).toContain("This run was recorded before the presented statements; run again to see it.");
+    expect(renderToStaticMarkup(<NotInThisRun what="presented statements" />)).toContain("This run has no presented statements: runs recorded before the examination produced it have none.");
   });
 });

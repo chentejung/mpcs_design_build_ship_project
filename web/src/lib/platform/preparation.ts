@@ -265,8 +265,11 @@ export async function getPreparation(db: SupabaseClient, engagement: { id: strin
   }
   const classificationConfirmation = confirmations.classification ?? null;
   const classificationResolved = accountsDone && !lineProblems.length && lineRows.every((r) => r.category);
+  // Not needed once cycles without the revenue cycle are chosen; locked until any are.
   const classificationStatus: StepStatus = !needed
-    ? "skipped"
+    ? chosen
+      ? "skipped"
+      : "locked"
     : stepStatus({
         unlocked: accountsDone,
         resolved: classificationResolved,

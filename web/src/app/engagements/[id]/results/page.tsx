@@ -64,9 +64,9 @@ export default async function Results({ params, searchParams }: PageProps<"/enga
               <tr>
                 <th className="py-1">Cycle</th>
                 <th>Examination</th>
-                <th className="text-right">Differences</th>
-                <th className="text-right">Judgement flags</th>
-                <th className="text-right">Fluctuations to explain</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">Differences</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">Judgement flags</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">Fluctuations to explain</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -79,8 +79,8 @@ export default async function Results({ params, searchParams }: PageProps<"/enga
                   </td>
                   <td className="text-slate-700">{examination(c)}</td>
                   <td className={`text-right ${c.differences.length ? "font-semibold text-red-900" : ""}`}>{c.differences.length}</td>
-                  <td className="text-right">{c.judgementFlags.length}</td>
-                  <td className="text-right">{c.fluctuationsToExplain.length}</td>
+                  <td className="pl-4 text-right whitespace-nowrap tabular-nums">{c.judgementFlags.length}</td>
+                  <td className="pl-4 text-right whitespace-nowrap tabular-nums">{c.fluctuationsToExplain.length}</td>
                 </tr>
               ))}
               {wideCount > 0 && (
@@ -88,16 +88,16 @@ export default async function Results({ params, searchParams }: PageProps<"/enga
                   <td className="py-1.5">Engagement-wide</td>
                   <td className="text-slate-700">Not tied to one line item</td>
                   <td className={`text-right ${engagementWide.differences.length ? "font-semibold text-red-900" : ""}`}>{engagementWide.differences.length}</td>
-                  <td className="text-right">{engagementWide.judgementFlags.length}</td>
-                  <td className="text-right">—</td>
+                  <td className="pl-4 text-right whitespace-nowrap tabular-nums">{engagementWide.judgementFlags.length}</td>
+                  <td className="pl-4 text-right whitespace-nowrap tabular-nums">—</td>
                 </tr>
               )}
               <tr>
                 <td className="py-1.5">Statements comparison</td>
                 <td className="text-slate-700">{result.statements.examined ? "Examined" : "Not examined"}</td>
                 <td className={`text-right ${result.statements.differences.length ? "font-semibold text-red-900" : ""}`}>{result.statements.examined ? result.statements.differences.length : "—"}</td>
-                <td className="text-right">—</td>
-                <td className="text-right">—</td>
+                <td className="pl-4 text-right whitespace-nowrap tabular-nums">—</td>
+                <td className="pl-4 text-right whitespace-nowrap tabular-nums">—</td>
               </tr>
             </tbody>
           </table>
@@ -174,7 +174,7 @@ export default async function Results({ params, searchParams }: PageProps<"/enga
           </>
         ) : (
           <Card>
-            <NotInThisRun what="the presented statements" />
+            <NotInThisRun what="presented statements" />
           </Card>
         )}
       </section>

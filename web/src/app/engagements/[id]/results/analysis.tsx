@@ -11,7 +11,7 @@ const headNum = `${head} text-right`;
 
 /** A short note where a run predates a part of the results. */
 export function NotInThisRun({ what }: { what: string }) {
-  return <p className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700">This run was recorded before {what}; run again to see it.</p>;
+  return <p className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700">This run has no {what}: runs recorded before the examination produced it have none.</p>;
 }
 
 const unitText = (currency: string, unit: 1 | 1000) => (unit === 1000 ? `${currency} thousands` : currency);
@@ -378,7 +378,7 @@ export function ChangeAnalysisView({
   if (!analyses) {
     return (
       <Card title={cycleName ? `Initial analytical review: ${cycleName}` : "Initial analytical review"}>
-        <NotInThisRun what="the initial analytical review" />
+        <NotInThisRun what="initial analytical review" />
       </Card>
     );
   }
@@ -470,7 +470,7 @@ export function ChangeAnalysisView({
 
         <section aria-label="Key ratios" className="space-y-2">
           <h3 className="text-sm font-semibold text-slate-900">Key ratios</h3>
-          {myRatios ? <RatiosTable ratios={myRatios} /> : <NotInThisRun what="the key ratios" />}
+          {myRatios ? <RatiosTable ratios={myRatios} /> : <NotInThisRun what="key ratios" />}
         </section>
       </div>
     </Card>

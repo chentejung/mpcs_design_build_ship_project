@@ -240,7 +240,6 @@ describe("examineEngagement: thresholds only rank judgement flags", () => {
     expect(second.differences).toEqual(first.differences);
     const ranks = (r: typeof first) => Object.fromEntries(r.judgementFlags.map((x) => [x.kind, x.rank]));
     expect(ranks(first)).toEqual({
-      "unclassified-lines": "between",
       "suspense-balance": "between",
       "credit-balances": "clearly-trivial",
       "matrix-bucket-gross": "between",
@@ -248,7 +247,6 @@ describe("examineEngagement: thresholds only rank judgement flags", () => {
       "ageing-accuracy": "between",
     });
     expect(ranks(second)).toEqual({
-      "unclassified-lines": "above-pm",
       "suspense-balance": "above-pm",
       "credit-balances": "between",
       "matrix-bucket-gross": "above-pm",
@@ -257,7 +255,7 @@ describe("examineEngagement: thresholds only rank judgement flags", () => {
     });
     const keyed = (r: typeof first) => r.judgementFlags.map((x) => `${x.key}=${x.difference}`).sort();
     expect(keyed(second)).toEqual(keyed(first));
-    expect(second.judgementFlags.map((x) => x.kind).slice(0, 3)).toEqual(["matrix-bucket-gross", "ageing-accuracy", "unclassified-lines"]);
+    expect(second.judgementFlags.map((x) => x.kind).slice(0, 3)).toEqual(["matrix-bucket-gross", "ageing-accuracy", "suspense-balance"]);
     expect(JSON.stringify(first)).toBe(firstSnapshot);
     expect(second.settings.performanceMateriality).toBe(1000);
   });

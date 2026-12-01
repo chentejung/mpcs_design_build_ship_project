@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildPriorFromFiles, examineEngagement, RUN_SLOTS, SLOT_TEMPLATES, type EngagementFiles, type PriorYear, type Problem, type RunRefused, type RunResult, type SlotId } from "@/lib/engine";
-import { downloadVersion, engineSettings, latestFileVersions, loadAccountMap, loadClassifications, loadColumnMaps, loadCycleChoice, type EngagementRow } from "./workspace";
+import { downloadVersion, engineSettings, latestFileVersions, loadAccountMap, loadColumnMaps, loadCycleChoice, type EngagementRow } from "./workspace";
 import { normaliseCycles } from "./cycles";
 
 export type StartRunDeps = {
@@ -28,11 +28,10 @@ export async function startRun(engagementId: string, { db, admin }: StartRunDeps
   const e = engagement as EngagementRow;
   const settings = engineSettings(e);
 
-  const [versions, columnMaps, accountMap, classifications, choice, priorRpc] = await Promise.all([
+  const [versions, columnMaps, accountMap, choice, priorRpc] = await Promise.all([
     latestFileVersions(db, engagementId),
     loadColumnMaps(db, e.client_id),
     loadAccountMap(db, e.client_id),
-    loadClassifications(db, engagementId),
     loadCycleChoice(db, engagementId),
     db.rpc("prior_year_position", { p_engagement_id: engagementId }),
   ]);
@@ -68,6 +67,8 @@ export async function startRun(engagementId: string, { db, admin }: StartRunDeps
     } else priorProblems.push(...built.problems);
   }
 
+  // No journal line is classified by hand: trade receivables come from the schedule's debits and credits.
+  const classifications = {};
   let result: RunResult | RunRefused = await examineEngagement({ files, settings, prior, columnMaps, accountMap, classifications, ...(cycles ? { cycles } : {}) });
   if (priorProblems.length) {
     result = { outcome: "refused", problems: [...priorProblems, ...(result.outcome === "refused" ? result.problems : [])] };

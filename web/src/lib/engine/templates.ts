@@ -77,16 +77,12 @@ export const SLOT_TEMPLATES: Record<SlotId, SlotTemplate> = {
   arSchedule: {
     id: "arSchedule",
     label: "Trade receivables line-item schedule",
-    description: "Trade receivables line-item schedule: journal lines and rollforwards",
+    description: "Trade receivables line-item schedule: every journal line of the year on the trade receivables and loss allowance accounts (e.g. 1100 and 1150), with debits and credits",
     format: "xlsx",
     required: true,
     cycle: "Revenue cycle",
     lineItem: "Trade receivables",
-    sheets: [
-      JOURNAL_SHEET,
-      { name: "Rollforward", fields: ["Movement", "Amount"] },
-      { name: "Allowance rollforward", fields: ["Movement", "Amount"], required: false },
-    ],
+    sheets: [JOURNAL_SHEET],
   },
   revenueSchedule: {
     id: "revenueSchedule",

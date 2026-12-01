@@ -5,8 +5,8 @@ Four synthetic engagements are used for testing and the fair demo. Each has an a
 | Client | Variant | Shape | Outcome |
 |---|---|---|---|
 | Harbour Trading Ltd | `clean` | Small trading company, FY2025 completed on the platform | Statements examined; one transposed Revenue figure (−18,000) |
-| Bayside Co | `messy` | Same company shape, with planted revenue-cycle errors | Stopped: 7 differences, 6 flags |
-| Meridian Group plc | `group` | Packaging distribution group, consolidated TB, FY2025 completed | Stopped: 5 differences, 10 flags |
+| Bayside Co | `messy` | Same company shape, with planted revenue-cycle errors | Stopped: 3 differences, 5 flags |
+| Meridian Group plc | `group` | Packaging distribution group, consolidated TB, FY2025 completed | Stopped: 3 differences, 9 flags |
 | Northwind Foods Ltd | `first-year` | Food wholesaler in its first year on the platform | Statements examined: 7 statement differences, 3 flags |
 
 The generators are `web/src/lib/engine/fixtures.ts` (Harbour, Bayside) and `web/src/lib/engine/demoCases.ts` (Meridian, Northwind). They work forwards from a hand-set FY2023 closing position. FY2024 and FY2025 are posted month by month. FY2026 is posted in full detail, one entry per invoice, credit note and receipt. So opening balances plus the year's journals always equal the closing TB. The statements are worked out the way a preparer would, never by running the engine (ADR 0001).
@@ -14,6 +14,11 @@ The generators are `web/src/lib/engine/fixtures.ts` (Harbour, Bayside) and `web/
 - **Folders and answer keys:** `npm run audit -- fixtures <dir>` writes them, then `run` and `check` compare a run with a key.
 - **Upload files:** `npx tsx scripts/write-demo-files.ts` writes them to `web/demo-files/<client>/`.
 - **Demo firm:** `npm run seed:demo` seeds all four clients into "Demo Audit LLP".
+
+**Trade receivables (ADR 0005).** Each client's trade receivables schedule has one sheet, "Journal lines", listing every line of the year on 1100 (gross) and 1150 (loss allowance) with debits and credits. The run works out each closing balance as last year's audited closing plus the schedule's debits less its credits, and agrees it to the TB (`schedule-vs-tb`). When they differ, it compares the schedule's lines with the journal export's lines on the same accounts and lists the transactions that make the difference. No journal line is classified by hand.
+
+- **Bayside:** the schedule is 5,490 above the TB. The journal export explains all of it: JE0251, "Receipt INV-1033 - Harbour Foods" (5 September), is missing from the schedule.
+- **Meridian:** the schedule is 4,430 below the TB, and no journal line explains it. The schedule and the journal export agree line for line, so the TB holds the EUR revaluation as a top-side adjustment.
 
 ## Meridian Group plc (group)
 
@@ -70,9 +75,7 @@ Deliberate departures from the source:
 | Kind | Line item / movement | Difference | Why |
 |---|---|---|---|
 | listing-vs-tb | Trade receivables, gross | −15,760 | The aged listing was run on 14 January 2027. It includes credit note CN-0601 (12 January 2027, Albion's December goods returned). |
-| schedule-movement | Gross: Foreign exchange | 4,430 | The schedule's FX row holds the EUR revaluation, which no journal line carries. |
-| rebuilt-vs-schedule | Trade receivables, gross | 4,430 | Same cause. |
-| rebuilt-vs-tb | Trade receivables, gross | 4,430 | The year-end revaluation of Rhein Verpackung's EUR invoices was a top-side TB adjustment, not in the journal export. |
+| schedule-vs-tb | Trade receivables, gross | −4,430 | The year-end revaluation of Rhein Verpackung's EUR invoices was a top-side TB adjustment. Neither the schedule nor the journal export carries it, so no journal line explains the difference. |
 | shallow-rebuilt-vs-tb | Other income | −4,430 | Its credit to foreign exchange gains. |
 
 | Judgement flag | Difference | Why |
@@ -86,7 +89,6 @@ Deliberate departures from the source:
 | allowance-vs-matrix | −22,752 | The ledger allowance follows the outdated column |
 | suspense-balance (Other payables) | −18,640 | An unidentified bank giro credit of 21 December, held in suspense |
 | credit-balances | −12,480 | Sterling Laboratories overpaid INV-4330 |
-| ai-classified-line | −21,350 | Larkfield contra (Dr trade payables, Cr receivables). No rule places it, and the auditor confirmed the AI's "reclassification" |
 
 The duplicate-invoice check was added for this case. It flags a credit sale whose description and amount appear in two or more journal entries.
 

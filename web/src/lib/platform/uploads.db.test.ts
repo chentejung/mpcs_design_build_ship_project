@@ -142,7 +142,7 @@ describe("choosing the cycles to examine", () => {
     expect(await loadCycleChoice(w.alice.client, w.harbour2026)).toBeNull();
   });
 
-  it("asks for the revenue files and classification only when the revenue cycle is chosen, and runs the chosen cycles", async () => {
+  it("asks for the revenue files only when the revenue cycle is chosen, and runs the chosen cycles", async () => {
     const w = await world();
     await serviceClient().from("engagements").update({ status: "completed", completed_at: new Date().toISOString(), closing: clean.prior }).eq("id", w.harbour2025);
     for (const slot of ["currentTb", "journals", "clientStatements"] as const) {
@@ -155,11 +155,11 @@ describe("choosing the cycles to examine", () => {
     expect(await chooseCycles(w.erin.client, e, ["Tax cycle", "Nope"])).toEqual({ error: "Choose only cycles from the list." });
     expect(await chooseCycles(w.erin.client, e, ["Tax cycle", "Equity cycle"])).toMatchObject({ ok: expect.stringContaining("Tax cycle, Equity cycle") });
     const tax = await getPreparation(w.erin.client, e);
-    expect([tax.cycles.chosen, tax.cycleFiles.status, tax.files.status, tax.classification.status]).toEqual([["Tax cycle", "Equity cycle"], "skipped", "done", "skipped"]);
+    expect([tax.cycles.chosen, tax.cycleFiles.status, tax.files.status]).toEqual([["Tax cycle", "Equity cycle"], "skipped", "done"]);
 
     await chooseCycles(w.erin.client, e, ["Revenue cycle"]);
     const revenue = await getPreparation(w.erin.client, e);
-    expect([revenue.cycleFiles.status, revenue.files.status, revenue.classification.status]).toEqual(["todo", "todo", "locked"]);
+    expect([revenue.cycleFiles.status, revenue.files.status]).toEqual(["todo", "todo"]);
     expect(revenue.slots.filter((s) => s.template.cycle).map((s) => s.template.id)).toHaveLength(4);
 
     // The run reads the chosen cycles and records them with its preparation.

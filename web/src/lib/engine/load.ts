@@ -129,7 +129,7 @@ export async function loadFiles(
       tbFile: files.currentTb!.name,
       journals: files.journals!.flatMap((f) => readJournalLines("journals", f, map("journals"))),
       listing: read("agedListing") ? { file: files.agedListing!.name, rows: readListing(files.agedListing!, map("agedListing")) } : null,
-      arSchedule: read("arSchedule") ? schedule("arSchedule", ["Rollforward", "Allowance rollforward"]) : null,
+      arSchedule: read("arSchedule") ? schedule("arSchedule", []) : null,
       revenueSchedule: read("revenueSchedule") ? schedule("revenueSchedule", ["Rollforward"]) : null,
       matrix:
         read("provisionMatrix") && files.provisionMatrix ? { file: files.provisionMatrix.name, ...readProvisionMatrix(files.provisionMatrix, map("provisionMatrix")) } : null,

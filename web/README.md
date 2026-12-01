@@ -37,8 +37,10 @@ The hosted project needs the same settings in its dashboard.
 ## Preparation and results
 
 - **Files** has three sections: engagement files (TB, journal export, client-prepared statements, and last year's audited TB and statements while opening balances are pending), one section per cycle with files, and optional additional resources (.xlsx, .docx or .pdf, any number, never read by a run). Every examined file is required.
-- **Column mapping, account mapping and classification** are done only once a preparer clicks Confirm, even when the rules resolved everything. Confirmations live in `step_confirmations` (migration `0009`); a new file version, or a later confirmation of an earlier step, marks a step "redo". Apply `0009` to the hosted project before deploying this code.
+- **Column mapping and account mapping** are done only once a preparer clicks Confirm, even when the rules resolved everything. Confirmations live in `step_confirmations` (migration `0009`); a new file version, or a later confirmation of an earlier step, marks a step "redo". Apply `0009` to the hosted project before deploying this code.
 - The step bar is status only; each step has Previous and Next, and Next is enabled once the step is done.
+- **Tabs** under the engagement name: Preparation (the steps), Results and Run history. Results and Run history open directly once there is a run.
+- **Trade receivables** come from the trade receivables schedule, not the journal export: last year's audited closing plus the schedule's debits less its credits, for 1100 and 1150, agreed to the trial balance. A difference lists the journal-export lines that make it (ADR 0005). There is no classification step.
 - **Results** shows an engagement-level summary and a card per cycle; each cycle has its own page (`/engagements/[id]/results/[cycle]`). Cycles and the statements template come from `src/lib/platform/cycles.ts`.
 
 ## Demo data

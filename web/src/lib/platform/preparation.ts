@@ -2,7 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   accountTargets as engineTargets,
   checkFile,
-  listUnclassifiedLines,
   mappingOfTarget,
   matchColumns,
   RUN_SLOTS,
@@ -15,14 +14,12 @@ import {
   type Problem,
   type SlotId,
   type SlotTemplate,
-  type UnclassifiedLine,
   type UploadedFile,
 } from "@/lib/engine";
 import {
   downloadVersion,
   latestFileVersions,
   loadAccountMap,
-  loadClassifications,
   loadColumnMaps,
   loadConfirmations,
   loadCycleChoice,
@@ -30,7 +27,7 @@ import {
   type FileVersion,
   type StepConfirmation,
 } from "./workspace";
-import { CLASSIFYING_CYCLE, normaliseCycles } from "./cycles";
+import { normaliseCycles } from "./cycles";
 import type { TargetGroup } from "./notes";
 
 export type { TargetGroup } from "./notes";
@@ -50,7 +47,6 @@ export type ColumnRow = { slot: SlotId; sheet: string; sheets: string[]; header:
 export type ColumnSlot = { slot: SlotId; label: string; fields: string[]; rows: ColumnRow[]; done: boolean; problems: Problem[] };
 
 export type AccountRow = { account: string; name: string; target: string | null; source: "confirmed" | "rule" | null };
-export type LineRow = UnclassifiedLine & { category: string | null; source: string | null };
 
 export type OpeningState = "completed-engagement" | "prior-year-files" | "pending";
 
@@ -76,8 +72,6 @@ export type Preparation = {
   files: { status: "done" | "todo" };
   columns: StepState & { slots: ColumnSlot[] };
   accounts: StepState & { rows: AccountRow[]; targets: string[] };
-  /** Only when the cycle holding trade receivables is chosen; otherwise skipped. */
-  classification: StepState & { needed: boolean; rows: LineRow[]; problems: Problem[] };
   ready: boolean;
 };
 
@@ -177,16 +171,15 @@ export function accountRowsFor(tbs: { currentTb: UploadedFile; priorYearTb?: Upl
 }
 
 /**
- * Where an engagement's preparation stands: files, column mapping, account mapping and
- * classification, each worked out from the newest file versions, the confirmed mappings and the
- * auditor's confirmation of each step.
+ * Where an engagement's preparation stands: files, the cycles, column mapping and account mapping,
+ * each worked out from the newest file versions, the confirmed mappings and the auditor's
+ * confirmation of each step.
  */
 export async function getPreparation(db: SupabaseClient, engagement: { id: string; client_id: string; period_start: string; year_end: string }): Promise<Preparation> {
-  const [versions, columnMaps, accountMap, classifications, confirmations, choice, priorRpc] = await Promise.all([
+  const [versions, columnMaps, accountMap, confirmations, choice, priorRpc] = await Promise.all([
     latestFileVersions(db, engagement.id),
     loadColumnMaps(db, engagement.client_id),
     loadAccountMap(db, engagement.client_id),
-    loadClassifications(db, engagement.id),
     loadConfirmations(db, engagement.id),
     loadCycleChoice(db, engagement.id),
     db.rpc("prior_year_position", { p_engagement_id: engagement.id }),
@@ -276,32 +269,6 @@ export async function getPreparation(db: SupabaseClient, engagement: { id: strin
   const accounts = { status: accountsStatus, resolved: accountsResolved, confirmation: accountsConfirmation, rows: accountRows, targets: accountTargets() };
   const accountsDone = accountsStatus === "done";
 
-  // Classification: journal lines on the revenue-cycle accounts the rules can't place, only when
-  // that cycle is chosen.
-  const needed = !!chosen?.includes(CLASSIFYING_CYCLE);
-  let lineRows: LineRow[] = [];
-  let lineProblems: Problem[] = [];
-  if (needed && accountsDone && downloaded.journals && downloaded.currentTb) {
-    const listed = listUnclassifiedLines({ journals: downloaded.journals, currentTb: downloaded.currentTb[0], columnMaps, accountMap });
-    lineProblems = listed.problems;
-    lineRows = listed.lines.map((l) => ({ ...l, category: classifications[l.id]?.category ?? null, source: classifications[l.id] ? (classifications[l.id].aiSuggested ? "ai" : "manual") : null }));
-  }
-  const classificationConfirmation = confirmations.classification ?? null;
-  const classificationResolved = accountsDone && !lineProblems.length && lineRows.every((r) => r.category);
-  // Not needed once cycles without the revenue cycle are chosen; locked until any are.
-  const classificationStatus: StepStatus = !needed
-    ? chosen
-      ? "skipped"
-      : "locked"
-    : stepStatus({
-        unlocked: accountsDone,
-        resolved: classificationResolved,
-        confirmation: classificationConfirmation,
-        basis,
-        previousConfirmedAt: accountsConfirmation?.confirmed_at,
-      });
-  const classification = { status: classificationStatus, needed, resolved: classificationResolved, confirmation: classificationConfirmation, rows: lineRows, problems: lineProblems };
-
   return {
     opening,
     slots,
@@ -312,7 +279,6 @@ export async function getPreparation(db: SupabaseClient, engagement: { id: strin
     files,
     columns,
     accounts,
-    classification,
-    ready: files.status === "done" && accountsDone && (classificationStatus === "done" || classificationStatus === "skipped"),
+    ready: files.status === "done" && accountsDone,
   };
 }

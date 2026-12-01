@@ -43,7 +43,7 @@ describe("a confirmable step's status", () => {
 });
 
 function prep(
-  over: Partial<Record<"files" | "columns" | "accounts" | "classification", string>> = {},
+  over: Partial<Record<"files" | "columns" | "accounts", string>> = {},
   basis = ["v1"],
   at = "2026-11-30T10:00:00Z",
   cycles: { chosen?: string[]; at?: string } = {},
@@ -51,7 +51,6 @@ function prep(
   const step = (s: string, name: StepConfirmation["step"]) => ({ status: s as never, resolved: s !== "todo", confirmation: s === "done" ? confirmed(name, basis, at) : null });
   const columns = over.columns ?? "done";
   const accounts = over.accounts ?? "done";
-  const classification = over.classification ?? "done";
   const files = (over.files ?? "done") as "done" | "todo";
   const chosen = cycles.chosen ?? ["Revenue cycle"];
   return {
@@ -64,14 +63,13 @@ function prep(
     files: { status: files },
     columns: { ...step(columns, "columns"), slots: [] },
     accounts: { ...step(accounts, "accounts"), rows: [], targets: [] },
-    classification: { ...step(classification, "classification"), needed: classification !== "skipped", rows: [], problems: [] },
-    ready: files === "done" && accounts === "done" && (classification === "done" || classification === "skipped"),
+    ready: files === "done" && accounts === "done",
   };
 }
 
 describe("the step bar", () => {
   it("keeps the run locked until every step is done", () => {
-    const steps = preparationSteps(prep({ accounts: "review", classification: "locked" }), 0, null);
+    const steps = preparationSteps(prep({ accounts: "review" }), 0, null);
     expect(steps.find((s) => s.slug === "run")!.state).toBe("locked");
     expect(steps.find((s) => s.slug === "accounts")!.state).toBe("review");
   });
@@ -101,25 +99,22 @@ describe("the step bar", () => {
       "Cycle files",
       "Column mapping",
       "Account mapping",
-      "Classification",
       "Run",
       "Results",
       "Run history",
     ]);
   });
 
-  it("lets the run go ahead with classification not needed, and Next skips past it", () => {
-    const p = prep({ classification: "skipped" }, ["v1"], "2026-11-30T10:00:00Z", { chosen: ["Tax cycle"] });
-    const steps = preparationSteps(p, 0, null);
-    expect(steps.find((s) => s.slug === "classification")!.state).toBe("skipped");
-    expect(steps.find((s) => s.slug === "run")!.state).toBe("todo");
-    expect(neighbours(steps, "classification").canAdvance).toBe(true);
+  it("goes straight from the account mapping to the run: there is no classification step", () => {
+    const steps = preparationSteps(prep(), 0, null);
+    expect(steps.map((s) => s.slug)).not.toContain("classification");
+    expect(neighbours(steps, "accounts")).toMatchObject({ canAdvance: true, next: { slug: "run" } });
   });
 });
 
 describe("Previous and Next", () => {
   it("enables Next only when the step is done", () => {
-    const steps = preparationSteps(prep({ columns: "review", accounts: "locked", classification: "locked" }), 0, null);
+    const steps = preparationSteps(prep({ columns: "review", accounts: "locked" }), 0, null);
     expect(neighbours(steps, "files")).toMatchObject({ canAdvance: true, next: { slug: "cycles" }, previous: { slug: "" } });
     expect(neighbours(steps, "cycle-files")).toMatchObject({ canAdvance: true, next: { slug: "columns" }, previous: { slug: "cycles" } });
     expect(neighbours(steps, "columns")).toMatchObject({ canAdvance: false, next: { slug: "accounts" } });

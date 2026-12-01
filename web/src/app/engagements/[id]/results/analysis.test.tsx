@@ -154,7 +154,8 @@ describe("ChangeAnalysisView", () => {
     const html = renderToStaticMarkup(<ChangeAnalysisView analyses={analyses} ratios={ratios} />);
     expect(html).toContain("Initial analytical review");
     expect(html.indexOf("Trade receivables")).toBeLessThan(html.indexOf("Administrative expenses"));
-    expect(html).toContain("Needs explanation");
+    expect(html).toContain("Needs your explanation (1)");
+    expect(html).toContain("Change against last year");
     expect(html).toContain("credit sales rose while receipts lagged");
     expect(html).toContain("Credit sales rose by 40,000.");
     expect(html).toContain("Look deeper");

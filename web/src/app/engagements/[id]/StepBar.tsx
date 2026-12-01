@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { STEP_STATE_TEXT as STATE_TEXT, type Step } from "@/lib/platform/progress";
+import { isResultsView } from "./EngagementTabs";
 
 const look: Record<Step["state"], { mark: (n: number) => string; tone: string }> = {
   done: { mark: () => "✓", tone: "border-emerald-300 bg-emerald-50 text-emerald-900" },
@@ -19,6 +20,8 @@ const look: Record<Step["state"], { mark: (n: number) => string; tone: string }>
 export function StepBar({ id, steps }: { id: string; steps: Step[] }) {
   const path = usePathname();
   const base = `/engagements/${id}`;
+  // The steps belong to the Preparation tab; Results and Run history have their own.
+  if (isResultsView(path, id)) return null;
   const isCurrent = (slug: string) => (slug ? path === `${base}/${slug}` || path.startsWith(`${base}/${slug}/`) : path === base);
   return (
     <nav aria-label="Engagement steps" className="mt-5">

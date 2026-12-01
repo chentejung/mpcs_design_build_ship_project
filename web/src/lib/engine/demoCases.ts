@@ -692,43 +692,15 @@ function revenueFiles(input: {
   lines: Line[];
   openingGross: number;
   openingAllowance: number;
-  /** Rollforward amounts the client typed for movements the journals do not hold. */
-  typedFx?: number;
   listing: (ListingRow & { bucket: string })[];
   matrix: { Bucket: string; Gross: number; Rate: number; Allowance: number }[];
   assessed: { customer: string; gross: number; allowance: number }[];
 }): RevenueFiles {
   const { c, lines } = input;
   const ar = lines.filter((l) => l.account === "1100" || l.account === "1150");
-  const total = (tag: string, account: string) => sum(ar.filter((l) => l.tag === tag && l.account === account).map((l) => Math.abs(l.amount)));
-  const fx = input.typedFx ?? 0;
-  const grossRf = [
-    ["Movement", "Amount"],
-    ["Opening balance", input.openingGross],
-    ["Credit sales", total("sale", "1100")],
-    ["Cash receipts", total("receipt", "1100")],
-    ["Credit notes", total("cn", "1100")],
-    ["Write-offs", total("wo", "1100")],
-    ["Foreign exchange", fx],
-    ["Reclassifications", -total("reclass", "1100")],
-    ["Closing balance", null],
-  ];
-  const allowRf = [
-    ["Movement", "Amount"],
-    ["Opening balance", input.openingAllowance],
-    ["Impairment charge", total("charge", "1150")],
-    ["Reversals", 0],
-    ["Write-offs used", total("wo", "1150")],
-    ["Foreign exchange", 0],
-    ["Closing balance", null],
-  ];
-  const grossClose = round2(input.openingGross + total("sale", "1100") - total("receipt", "1100") - total("cn", "1100") - total("wo", "1100") + fx - total("reclass", "1100"));
-  const allowClose = round2(input.openingAllowance + total("charge", "1150") - total("wo", "1150"));
-  const arSchedule = book("trade-receivables-schedule.xlsx", [
-    ["Journal lines", journalRows(c, ar)],
-    ["Rollforward", grossRf, (ws) => (ws.B9 = { t: "n", v: grossClose, f: "B2+B3-B4-B5-B6+B7+B8" })],
-    ["Allowance rollforward", allowRf, (ws) => (ws.B7 = { t: "n", v: allowClose, f: "B2+B3-B4-B5+B6" })],
-  ]);
+  // Every line of the year on 1100 and 1150, with debits and credits: trade receivables per the
+  // schedule is last year's audited closing plus its debits less its credits.
+  const arSchedule = book("trade-receivables-schedule.xlsx", [["Journal lines", journalRows(c, ar)]]);
 
   // Revenue schedule: credit sales and credit notes (through receivables), cash sales, and other.
   const revenueAccounts = c.accounts.filter((a) => c.chart[a][1] === "Revenue");
@@ -766,7 +738,6 @@ const accountMapOf = (c: ChartInfo): AccountMap =>
   Object.fromEntries(c.accounts.map((a) => [a, a === "1100" ? { lineItem: c.chart[a][1], component: "gross" } : a === "1150" ? { lineItem: c.chart[a][1], component: "loss-allowance" } : { lineItem: c.chart[a][1] }]));
 
 const laterOf = (a: string, b: string) => (a > b ? a : b);
-const lineId = (l: Line) => `${l.entry}|${l.account}|${l.amount.toFixed(2)}`;
 
 /** Monthly amounts around a level, deterministic, rounded to tens. */
 const around = (rand: () => number, level: number, spread = 0.12) => Array.from({ length: 12 }, () => Math.round((level * (1 - spread + rand() * 2 * spread)) / 10) * 10);
@@ -1086,7 +1057,6 @@ async function buildMeridian(options: FixtureOptions): Promise<Fixture> {
     lines,
     openingGross: PY_AR,
     openingAllowance: PY_ALLOWANCE,
-    typedFx: FX,
     listing,
     matrix,
     assessed: [{ customer: "Quayside Interiors", gross: QUAYSIDE, allowance: QUAYSIDE }],
@@ -1094,8 +1064,8 @@ async function buildMeridian(options: FixtureOptions): Promise<Fixture> {
   const journals = Array.from({ length: 12 }, (_, i) => book(`journals-2026-${mm(i + 1)}.xlsx`, [["Journal lines", journalRows(c, lines.filter((l) => l.date.slice(5, 7) === mm(i + 1)))]]));
 
   // ---- Preparation and the answer key ----
-  const contraLine = lines.find((l) => l.tag === "reclass" && l.account === "1100")!;
-  const classifications: Classifications = { [lineId(contraLine)]: { category: "reclassification", aiSuggested: true } };
+  // No journal line is classified by hand: trade receivables come from the schedule's debits and credits.
+  const classifications: Classifications = {};
   const cutoffEntry = lines.find((l) => l.description.startsWith("Invoice INV-4398"))!.entry;
   const accrualEntry = lines.find((l) => l.description.startsWith("Year-end revenue accrual"))!.entry;
   const g90 = gross[4];
@@ -1114,9 +1084,13 @@ async function buildMeridian(options: FixtureOptions): Promise<Fixture> {
         difference: -POST_YE_CN,
         why: "The aged listing was run on 14 January 2027 and includes credit note CN-0601 (12 January 2027, Albion's December goods returned), so it is 15,760 below the ledger",
       },
-      { kind: "schedule-movement", lineItem: TR, movement: `${GROSS}: Foreign exchange`, difference: FX, why: "The schedule's Foreign exchange row holds the EUR revaluation, which no journal line in the export carries" },
-      { kind: "rebuilt-vs-schedule", lineItem: TR, movement: GROSS, difference: FX, why: "The schedule (and TB) include the top-side FX revaluation; the rebuilt rollforward from the journals does not" },
-      { kind: "rebuilt-vs-tb", lineItem: TR, movement: GROSS, difference: FX, why: "Dr receivables for the EUR revaluation is in the consolidated TB but not in the journal export" },
+      {
+        kind: "schedule-vs-tb",
+        lineItem: TR,
+        movement: GROSS,
+        difference: -FX,
+        why: "The consolidated TB holds the EUR revaluation (Dr receivables) as a top-side adjustment that neither the schedule nor the journal export carries, so no journal line explains it",
+      },
       { kind: "shallow-rebuilt-vs-tb", lineItem: "Other income", movement: null, difference: -FX, why: "Cr foreign exchange gains: the other side of the top-side revaluation, missing from the journal export" },
     ],
     judgementFlags: [
@@ -1129,7 +1103,6 @@ async function buildMeridian(options: FixtureOptions): Promise<Fixture> {
       { kind: "allowance-vs-matrix", lineItem: TR, movement: "Loss allowance", difference: outdated, why: "The ledger allowance follows the matrix's outdated Over 90 days allowance, so it is below the re-performed matrix" },
       { kind: "suspense-balance", lineItem: "Other payables", movement: null, difference: -SUSPENSE, why: "An unidentified receipt of 18,640 (21 December) sits in suspense at the year-end" },
       { kind: "credit-balances", lineItem: TR, movement: null, difference: -12480, why: "Sterling Laboratories overpaid INV-4330 by 12,480 (unapplied cash)" },
-      { kind: "ai-classified-line", lineItem: TR, movement: GROSS, difference: -CONTRA, why: "The Larkfield contra (Dr trade payables / Cr receivables) has no rule; the auditor confirmed the AI's suggestion, reclassification" },
     ],
     statementDifferences: [],
     deferredLines: [],

@@ -1,8 +1,10 @@
 // The run's presented statements, disclosure notes and initial analytical review (server
 // components). Every field rendered here is optional on RunResult: runs recorded before the engine
 // produced them have none, and the caller shows NotInThisRun instead.
-import { Badge, Card, Empty } from "@/app/components/ui";
-import { amount, noteAnchor, percent, ratioValue } from "@/app/components/figures";
+import { Badge, Empty } from "@/app/components/ui";
+import { ChangeChart } from "./ChangeChart";
+import { Chevron, Section, sizeChange, summaryClass } from "./parts";
+import { amount, noteAnchor, ratioValue } from "@/app/components/figures";
 import type { ChangeAnalysis, ChangeDriver, DisclosureNote, FinancialStatements, KeyRatio, PresentedStatement } from "@/lib/engine";
 
 const num = "text-right tabular-nums whitespace-nowrap";
@@ -331,139 +333,135 @@ function LookDeeper({ items }: { items: string[] }) {
   );
 }
 
-function Figures({ a }: { a: ChangeAnalysis }) {
+/** ▲ grew / ▼ shrank by how much, whatever the sign the line is presented with. */
+function SizeChange({ a }: { a: ChangeAnalysis }) {
+  const p = sizeChange(a.priorYear, a.currentYear);
+  const text = p === null ? "new" : p === 0 ? "—" : `${p > 0 ? "▲" : "▼"} ${Math.abs(p).toFixed(1)}%`;
+  return <span className={`w-20 text-right font-semibold ${a.needsExplanation ? "text-slate-900" : "text-slate-600"}`}>{text}</span>;
+}
+
+/** One analysed line as a toggle: line, last year → this year and the change on one row; the sentence, drivers and procedures inside. */
+function AnalysisItem({ a }: { a: ChangeAnalysis }) {
+  const top = a.drivers.slice(0, 3);
+  const rest = a.drivers.slice(3);
   return (
-    <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-      {(
-        [
-          ["Last year", amount(a.priorYear)],
-          ["This year", amount(a.currentYear)],
-          ["Change", amount(a.change)],
-          ["Change %", percent(a.changePercent)],
-        ] as const
-      ).map(([k, v]) => (
-        <div key={k} className="rounded-md border border-slate-200 bg-white px-2 py-1">
-          <dt className="text-xs text-slate-700">{k}</dt>
-          <dd className="font-semibold tabular-nums text-slate-900">{v}</dd>
+    <li>
+      <details className="group/item">
+        <summary className={`${summaryClass} flex-wrap px-3 py-2.5 hover:bg-slate-50`}>
+          <Chevron group="item" />
+          <span className="font-medium text-slate-900">{a.lineItem}</span>
+          <span className="text-xs text-slate-600">{a.statement}</span>
+          <span className="ml-auto flex items-center gap-4 text-sm tabular-nums">
+            <span className="text-slate-600">
+              {amount(a.priorYear)} → <span className="font-semibold text-slate-900">{amount(a.currentYear)}</span>
+            </span>
+            <SizeChange a={a} />
+          </span>
+        </summary>
+        <div className="space-y-3 border-t border-slate-100 bg-slate-50/60 px-3 py-3 pl-8">
+          <p className="text-sm text-slate-900">
+            <span className="mr-2 font-semibold tabular-nums">Change {amount(a.change)}</span>
+            {a.summary}
+          </p>
+          <Drivers drivers={top} />
+          {rest.length > 0 && (
+            <details className="group/sub text-sm">
+              <summary className={`${summaryClass} py-1 text-slate-700`}>
+                <Chevron group="sub" />
+                {rest.length} more driver{rest.length === 1 ? "" : "s"}
+              </summary>
+              <div className="mt-1">
+                <Drivers drivers={rest} />
+              </div>
+            </details>
+          )}
+          <LookDeeper items={a.lookDeeper} />
         </div>
-      ))}
-    </dl>
+      </details>
+    </li>
   );
 }
 
+const listClass = "divide-y divide-slate-200 rounded-md border border-slate-200 bg-white";
+
 /**
- * The initial analytical review: the lines whose change needs the auditor's explanation first, with
- * what drove each change and where to look deeper, then every other line, then the key ratios.
- * Pass a cycle name to show only that cycle's lines and ratios.
+ * The initial analytical review, as one collapsible section: a chart of each line's change against
+ * last year, the lines needing the auditor's explanation as toggles, then the other lines and the
+ * key ratios folded away. Pass a cycle name to show only that cycle's lines and ratios.
  */
 export function ChangeAnalysisView({
   analyses,
   ratios,
   cycleName,
+  open = false,
 }: {
   analyses: ChangeAnalysis[] | undefined;
   ratios?: KeyRatio[];
   cycleName?: string;
+  open?: boolean;
 }) {
+  const title = cycleName ? `Initial analytical review: ${cycleName}` : "Initial analytical review";
   if (!analyses) {
     return (
-      <Card title={cycleName ? `Initial analytical review: ${cycleName}` : "Initial analytical review"}>
+      <Section title={title}>
         <NotInThisRun what="initial analytical review" />
-      </Card>
+      </Section>
     );
   }
   const mine = cycleName ? analyses.filter((a) => a.cycle === cycleName) : analyses;
   const myRatios = ratios ? (cycleName ? ratios.filter((r) => r.cycle === cycleName) : ratios) : undefined;
-  const toExplain = mine.filter((a) => a.needsExplanation);
-  const others = mine.filter((a) => !a.needsExplanation);
+  // Largest movement first, as the chart orders them (a line new this year leads).
+  const bySize = (x: ChangeAnalysis, y: ChangeAnalysis) => Math.abs(sizeChange(y.priorYear, y.currentYear) ?? Infinity) - Math.abs(sizeChange(x.priorYear, x.currentYear) ?? Infinity);
+  const toExplain = mine.filter((a) => a.needsExplanation).sort(bySize);
+  const others = mine.filter((a) => !a.needsExplanation).sort((x, y) => Math.abs(y.change) - Math.abs(x.change));
+  const notable = myRatios?.filter((r) => r.priorYear !== null && r.currentYear !== null && r.priorYear !== r.currentYear) ?? [];
 
   return (
-    <Card title={cycleName ? `Initial analytical review: ${cycleName}` : "Initial analytical review"}>
-      <div className="space-y-5">
-        <section aria-label="Lines needing explanation" className="space-y-3">
-          <h3 className="text-sm font-semibold text-slate-900">Needs your explanation ({toExplain.length})</h3>
-          {toExplain.length === 0 ? (
-            <Empty>No line moved above both thresholds.</Empty>
-          ) : (
-            toExplain.map((a) => (
-              <article key={a.key} className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h4 className="font-semibold text-slate-900">{a.lineItem}</h4>
-                  <Badge tone="amber">
-                    <span aria-hidden="true">⚠</span> Needs explanation
-                  </Badge>
-                  <span className="text-xs text-slate-700">
-                    {a.statement} · {a.cycle}
-                  </span>
-                </div>
-                <Figures a={a} />
-                <p className="text-sm text-slate-900">{a.summary}</p>
-                <div className="rounded-md border border-amber-200 bg-white p-2">
-                  <Drivers drivers={a.drivers} />
-                </div>
-                <LookDeeper items={a.lookDeeper} />
-              </article>
-            ))
-          )}
-        </section>
+    <Section title={title} count={toExplain.length} status={toExplain.length ? `${toExplain.length} to explain · ${mine.length} lines` : `${mine.length} lines, none to explain`} open={open}>
+      {mine.length === 0 ? (
+        <Empty>No lines to analyse{cycleName ? " in this cycle" : ""}.</Empty>
+      ) : (
+        <div className="space-y-5">
+          <ChangeChart rows={mine.map(({ key, lineItem, priorYear, currentYear, change, changePercent, needsExplanation }) => ({ key, lineItem, priorYear, currentYear, change, changePercent, needsExplanation }))} />
 
-        {others.length > 0 && (
-          <section aria-label="Other lines" className="space-y-2">
-            <h3 className="text-sm font-semibold text-slate-900">Other lines ({others.length})</h3>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="border-b border-slate-300">
-                  <tr>
-                    <th scope="col" className={head}>
-                      Line item
-                    </th>
-                    <th scope="col" className={`${headNum} w-28`}>
-                      Last year
-                    </th>
-                    <th scope="col" className={`${headNum} w-28`}>
-                      This year
-                    </th>
-                    <th scope="col" className={`${headNum} w-28`}>
-                      Change
-                    </th>
-                    <th scope="col" className={`${headNum} w-20`}>
-                      %
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {others.map((a) => (
-                    <tr key={a.key}>
-                      <th scope="row" className="px-2 py-1.5 text-left align-top font-normal">
-                        <details>
-                          <summary className="cursor-pointer font-medium text-slate-900">{a.lineItem}</summary>
-                          <div className="mt-2 space-y-2">
-                            <p className="text-sm text-slate-800">{a.summary}</p>
-                            <Drivers drivers={a.drivers} />
-                            <LookDeeper items={a.lookDeeper} />
-                          </div>
-                        </details>
-                      </th>
-                      <td className={`px-2 py-1.5 align-top ${num}`}>{amount(a.priorYear)}</td>
-                      <td className={`px-2 py-1.5 align-top ${num}`}>{amount(a.currentYear)}</td>
-                      <td className={`px-2 py-1.5 align-top ${num}`}>{amount(a.change)}</td>
-                      <td className={`px-2 py-1.5 align-top ${num}`}>{percent(a.changePercent)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <section aria-label="Lines needing explanation" className="space-y-2">
+            <h3 className="text-sm font-semibold text-slate-900">Needs your explanation ({toExplain.length})</h3>
+            {toExplain.length === 0 ? (
+              <Empty>No line moved above both thresholds.</Empty>
+            ) : (
+              <ul className={listClass}>
+                {toExplain.map((a) => (
+                  <AnalysisItem key={a.key} a={a} />
+                ))}
+              </ul>
+            )}
           </section>
-        )}
 
-        {mine.length === 0 && <Empty>No lines to analyse{cycleName ? " in this cycle" : ""}.</Empty>}
+          {others.length > 0 && (
+            <details className="group/sub">
+              <summary className={`${summaryClass} py-1 text-sm font-semibold text-slate-900`}>
+                <Chevron group="sub" />
+                Other lines ({others.length})
+              </summary>
+              <ul className={`${listClass} mt-2`}>
+                {others.map((a) => (
+                  <AnalysisItem key={a.key} a={a} />
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
 
-        <section aria-label="Key ratios" className="space-y-2">
-          <h3 className="text-sm font-semibold text-slate-900">Key ratios</h3>
-          {myRatios ? <RatiosTable ratios={myRatios} /> : <NotInThisRun what="key ratios" />}
-        </section>
-      </div>
-    </Card>
+      <details className="group/sub mt-5">
+        <summary className={`${summaryClass} py-1 text-sm font-semibold text-slate-900`}>
+          <Chevron group="sub" />
+          Key ratios
+          {myRatios && <span className="font-normal text-slate-600">({notable.length} moved)</span>}
+        </summary>
+        <div className="mt-2">{myRatios ? <RatiosTable ratios={myRatios} /> : <NotInThisRun what="key ratios" />}</div>
+      </details>
+    </Section>
   );
 }
 

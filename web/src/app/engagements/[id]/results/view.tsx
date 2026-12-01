@@ -2,12 +2,27 @@
 import Link from "next/link";
 import { cache } from "react";
 import { Badge, buttonClass, Card, Empty, linkClass, money, Notice, when } from "@/app/components/ui";
-import { RANK_LABELS, sourceText } from "@/lib/export/workpapers";
+import { sourceText } from "@/lib/export/workpapers";
 import { examinedCycles } from "@/lib/platform/cycles";
-import type { ClassifiedLine, Difference, Fluctuation, JudgementFlag, LeadSchedule, Problem, ProvisionMatrixReperformance, Rollforward, RunRefused, RunResult, ShallowCheck, StatementDifference } from "@/lib/engine";
+import type {
+  ClassifiedLine,
+  Difference,
+  Fluctuation,
+  JudgementFlag,
+  LeadSchedule,
+  Problem,
+  ProvisionMatrixReperformance,
+  Reconciliation,
+  Rollforward,
+  RunRefused,
+  RunResult,
+  ShallowCheck,
+  StatementDifference,
+} from "@/lib/engine";
 import { loadEngagement, loadRuns, type RunRow } from "../context";
 import { DispositionForm } from "../PrepForms";
 import { OutcomeBadge } from "../OutcomeBadge";
+import { Chevron, findingTitle, summaryClass, Tiles } from "./parts";
 
 type Disposition = { flag_key: string; outcome: string; note: string; source: string | null; created_at: string; run_id: string; author: string };
 export type AnyFlag = (Difference | JudgementFlag | StatementDifference) & { key: string };
@@ -104,37 +119,65 @@ export function RunHeader({ v, title }: { v: RunView; title?: string }) {
   );
 }
 
-/** One difference or flag, with what the auditor concluded on it and the form to record a conclusion. */
-export function FlagItem({ f, rank, v }: { f: AnyFlag; rank?: string; v: RunView }) {
+const RANK_SHORT = { "above-pm": "Above PM", between: "Between thresholds", "clearly-trivial": "Clearly trivial" } as const;
+const RANK_TONE = { "above-pm": "red", between: "amber", "clearly-trivial": "slate" } as const;
+
+/**
+ * One difference or flag as a toggle: a one-line summary (what, where, how much, its state), with
+ * the engine's full description, the figures, sources, the transactions behind it and the
+ * disposition form inside.
+ */
+export function FlagItem({ f, v }: { f: AnyFlag; v: RunView }) {
   const d = v.dispositions.get(f.key);
+  const rank = "rank" in f ? f.rank : undefined;
+  const where = [f.lineItem ?? "Engagement-wide", "movement" in f ? f.movement : null].filter(Boolean).join(" · ");
+  const likely = "candidates" in f ? f.candidates.filter((c) => c.matched) : [];
   return (
-    <li className="py-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{f.lineItem ?? "Engagement-wide"}</span>
-        {rank && <Badge tone={rank === "above-pm" ? "red" : rank === "between" ? "amber" : "slate"}>{RANK_LABELS[rank as keyof typeof RANK_LABELS]}</Badge>}
-        {v.previous && (v.prevKeys.has(f.key) ? <Badge tone="amber">Still open</Badge> : <Badge tone="blue">New</Badge>)}
-        {"restsOnUnclassified" in f && f.restsOnUnclassified && <Badge tone="amber">Rests on unclassified lines</Badge>}
-        {d && (
-          <Badge tone="green">
-            <span aria-hidden="true">✓</span> {outcomeLabel[d.outcome]}
-          </Badge>
-        )}
-      </div>
-      <p className="mt-1 text-sm">{f.description}</p>
-      <p className="text-sm text-slate-700">
-        Expected {money(f.expected)} · actual {money(f.actual)} · <strong>difference {money(f.difference)}</strong>
-      </p>
-      {f.sources.length > 0 && <p className="text-xs text-slate-600">Sources: {f.sources.map(sourceText).join("; ")}</p>}
-      {"candidates" in f && f.candidates.filter((c) => c.matched).length > 0 && (
-        <p className="text-xs text-slate-700">Likely cause: {f.candidates.filter((c) => c.matched).map((c) => c.note).join(" ")}</p>
-      )}
-      {d && (
-        <p className="mt-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 text-sm text-emerald-900">
-          {outcomeLabel[d.outcome]}: {d.note}
-          {d.source ? ` (source: ${d.source})` : ""} — {v.names.get(d.author) ?? "team member"}, run #{v.runNumber.get(d.run_id)}
-        </p>
-      )}
-      {v.canDispose && <DispositionForm engagementId={v.engagementId} runId={v.chosen.id} flagKey={f.key} />}
+    <li>
+      <details className="group/item">
+        <summary className={`${summaryClass} flex-wrap px-3 py-2.5 hover:bg-slate-50`}>
+          <Chevron group="item" />
+          <span className="font-medium text-slate-900">{findingTitle(f)}</span>
+          <span className="text-sm text-slate-600">{where}</span>
+          <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+            {rank && <Badge tone={RANK_TONE[rank]}>{RANK_SHORT[rank]}</Badge>}
+            {v.previous && (v.prevKeys.has(f.key) ? <Badge tone="amber">Still open</Badge> : <Badge tone="blue">New</Badge>)}
+            {d && (
+              <Badge tone="green">
+                <span aria-hidden="true">✓</span> {outcomeLabel[d.outcome]}
+              </Badge>
+            )}
+            <span className="w-28 text-right font-semibold whitespace-nowrap tabular-nums text-slate-900">{money(f.difference)}</span>
+          </span>
+        </summary>
+        <div className="space-y-2 border-t border-slate-100 bg-slate-50/60 px-3 py-3 pl-8 text-sm">
+          <p className="text-slate-900">{f.description}</p>
+          <dl className="flex flex-wrap gap-x-6 gap-y-1 text-slate-700">
+            <div>
+              <dt className="inline">Expected </dt>
+              <dd className="inline font-medium tabular-nums text-slate-900">{money(f.expected)}</dd>
+            </div>
+            <div>
+              <dt className="inline">Actual </dt>
+              <dd className="inline font-medium tabular-nums text-slate-900">{money(f.actual)}</dd>
+            </div>
+            <div>
+              <dt className="inline">Difference </dt>
+              <dd className="inline font-semibold tabular-nums text-slate-900">{money(f.difference)}</dd>
+            </div>
+          </dl>
+          {likely.length > 0 && <p className="text-slate-800">Likely cause: {likely.map((c) => c.note).join(" ")}</p>}
+          {"reconciliation" in f && f.reconciliation && <ReconciliationView r={f.reconciliation} />}
+          {f.sources.length > 0 && <p className="text-xs text-slate-600">Sources: {f.sources.map(sourceText).join("; ")}</p>}
+          {d && (
+            <p className="rounded-md border border-emerald-300 bg-emerald-50 px-2 py-1 text-emerald-900">
+              {outcomeLabel[d.outcome]}: {d.note}
+              {d.source ? ` (source: ${d.source})` : ""} — {v.names.get(d.author) ?? "team member"}, run #{v.runNumber.get(d.run_id)}
+            </p>
+          )}
+          {v.canDispose && <DispositionForm engagementId={v.engagementId} runId={v.chosen.id} flagKey={f.key} />}
+        </div>
+      </details>
     </li>
   );
 }
@@ -142,7 +185,7 @@ export function FlagItem({ f, rank, v }: { f: AnyFlag; rank?: string; v: RunView
 export function FlagList({ flags, v, empty }: { flags: AnyFlag[]; v: RunView; empty: string }) {
   if (!flags.length) return <Empty>{empty}</Empty>;
   return (
-    <ul className="divide-y divide-slate-200">
+    <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
       {flags.map((f) => (
         <FlagItem key={f.key} f={f} v={v} />
       ))}
@@ -152,27 +195,15 @@ export function FlagList({ flags, v, empty }: { flags: AnyFlag[]; v: RunView; em
 
 const RANKS = ["above-pm", "between", "clearly-trivial"] as const;
 
+/** Judgement flags, most significant first: by rank (performance materiality, clearly trivial), then by size. */
 export function RankedFlags({ flags, v }: { flags: JudgementFlag[]; v: RunView }) {
-  if (!flags.length) return <Empty>No judgement flags.</Empty>;
-  return (
-    <>
-      {RANKS.map((rank) => {
-        const ranked = flags.filter((f) => f.rank === rank);
-        return ranked.length ? (
-          <div key={rank} className="mb-3">
-            <h3 className="text-sm font-semibold">
-              {RANK_LABELS[rank]} ({ranked.length})
-            </h3>
-            <ul className="divide-y divide-slate-200">
-              {ranked.map((f) => (
-                <FlagItem key={f.key} f={f} rank={rank} v={v} />
-              ))}
-            </ul>
-          </div>
-        ) : null;
-      })}
-    </>
-  );
+  const sorted = [...flags].sort((a, b) => RANKS.indexOf(a.rank) - RANKS.indexOf(b.rank) || Math.abs(b.difference) - Math.abs(a.difference));
+  return <FlagList flags={sorted} v={v} empty="No judgement flags." />;
+}
+
+/** How many of these findings have no disposition yet, for a section header. */
+export function openCount(flags: { key: string }[], v: RunView) {
+  return flags.filter((f) => !v.dispositions.has(f.key)).length;
 }
 
 export function FluctuationTable({ fluctuations, v, settings }: { fluctuations: Fluctuation[]; v: RunView; settings: RunResult["settings"] }) {
@@ -234,11 +265,64 @@ export function FluctuationTable({ fluctuations, v, settings }: { fluctuations: 
   );
 }
 
+const drCr = (n: number) => (n >= 0 ? `Dr ${money(n)}` : `Cr ${money(-n)}`);
+
+/** The journal lines behind a difference between a client schedule and the trial balance. */
+export function ReconciliationView({ r }: { r: Reconciliation }) {
+  const lines = [
+    ...r.journalOnly.map((l) => ({ ...l, where: "In the journal export, missing from the schedule", journal: drCr(l.amount), schedule: "—" })),
+    ...r.scheduleOnly.map((l) => ({ ...l, where: "On the schedule, not in the journal export", journal: "—", schedule: drCr(l.amount) })),
+    ...r.amountDiffers.map((l) => ({ ...l, where: "Amount differs", journal: drCr(l.journal), schedule: drCr(l.schedule) })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || a.entry.localeCompare(b.entry));
+  return (
+    <div className="mt-2 rounded-md border border-amber-300 bg-amber-50/50 p-3">
+      <p className="text-sm font-semibold text-slate-900">Transactions that make the difference</p>
+      {lines.length > 0 ? (
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-b border-amber-300 text-left text-xs font-semibold uppercase tracking-wide text-slate-700">
+              <tr>
+                <th className="py-1 pr-3">Entry</th>
+                <th className="py-1 pr-3">Date</th>
+                <th className="py-1 pr-3">Account</th>
+                <th className="py-1 pr-3">Description</th>
+                <th className="py-1 pr-3 text-right">Journal export</th>
+                <th className="py-1 pr-3 text-right">Schedule</th>
+                <th className="py-1">Finding</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-amber-200">
+              {lines.map((l, i) => (
+                <tr key={`${l.entry}|${l.account}|${i}`}>
+                  <td className="py-1 pr-3 align-top font-mono text-xs leading-5 whitespace-nowrap">{l.entry}</td>
+                  <td className="py-1 pr-3 align-top whitespace-nowrap">{l.date}</td>
+                  <td className="py-1 pr-3 align-top whitespace-nowrap">
+                    {l.account} {l.accountName}
+                  </td>
+                  <td className="py-1 pr-3 align-top">{l.description}</td>
+                  <td className="py-1 pr-3 text-right align-top whitespace-nowrap tabular-nums">{l.journal}</td>
+                  <td className="py-1 pr-3 text-right align-top whitespace-nowrap tabular-nums">{l.schedule}</td>
+                  <td className="py-1 align-top text-slate-800">{l.where}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="mt-1 text-sm text-slate-800">The schedule and the journal export agree line for line on these accounts: the trial balance holds an amount neither carries, such as a top-side adjustment or a posting made after the export was run.</p>
+      )}
+      <p className="mt-2 text-xs text-slate-700">
+        Explained by these lines: {money(r.explained)} · not explained: <strong>{money(r.unexplained)}</strong>
+      </p>
+    </div>
+  );
+}
+
 export function Rollforwards({ rollforwards }: { rollforwards: Rollforward[] }) {
   if (!rollforwards.length) return <Empty>No rollforwards in this run.</Empty>;
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      {rollforwards.map((rf) => (
+      {rollforwards.map((rf) => (rf.basis === "schedule" ? <ScheduleRollforward key={rf.title} rf={rf} /> : (
         <div key={rf.title}>
           <h3 className="text-sm font-semibold">{rf.title}</h3>
           <table className="mt-1 w-full text-sm">
@@ -272,7 +356,47 @@ export function Rollforwards({ rollforwards }: { rollforwards: Rollforward[] }) 
             </tbody>
           </table>
         </div>
-      ))}
+      )))}
+    </div>
+  );
+}
+
+/** A trade receivables component per the client's schedule (last year's audited closing plus its debits less its credits) against the TB. */
+function ScheduleRollforward({ rf }: { rf: Rollforward }) {
+  const difference = Math.round((rf.closingRebuilt - rf.closingTb) * 100) / 100;
+  return (
+    <div>
+      <h3 className="text-sm font-semibold">{rf.title}</h3>
+      <table className="mt-1 w-full text-sm">
+        <thead className="text-left text-slate-600">
+          <tr>
+            <th />
+            <th className="pl-4 text-right whitespace-nowrap tabular-nums">Trade receivables schedule</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rf.rows.map((row) => (
+            <tr key={row.label} className={row.label.startsWith("Closing") ? "border-t border-slate-300 font-medium" : ""}>
+              <td className="py-0.5">{row.label}</td>
+              <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(row.rebuilt)}</td>
+            </tr>
+          ))}
+          <tr>
+            <td className="py-0.5">Closing per trial balance</td>
+            <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(rf.closingTb)}</td>
+          </tr>
+          <tr className={difference === 0 ? "text-emerald-900" : "font-semibold text-red-900"}>
+            <td className="py-0.5">{difference === 0 ? "✓ Agrees with the trial balance" : "Difference (schedule − trial balance)"}</td>
+            <td className="pl-4 text-right whitespace-nowrap tabular-nums">{difference === 0 ? "" : money(difference)}</td>
+          </tr>
+          {rf.closingListing !== null && (
+            <tr>
+              <td className="py-0.5">Closing per aged listing</td>
+              <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(rf.closingListing)}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -513,12 +637,48 @@ export function RefusedRun({ v }: { v: RunView }) {
   );
 }
 
+/** Trade receivables per the client's schedule against the trial balance: the figures, then the transactions behind any difference. */
+export function TradeReceivablesCheck({ result }: { result: RunResult }) {
+  const rollforwards = result.rollforwards.filter((r) => r.basis === "schedule");
+  if (!rollforwards.length) return <Empty>Trade receivables weren&apos;t examined in this run.</Empty>;
+  return (
+    <div className="space-y-5">
+      {rollforwards.map((rf) => {
+        const d = result.differences.find((x) => x.kind === "schedule-vs-tb" && x.movement === rf.title);
+        const difference = Math.round((rf.closingRebuilt - rf.closingTb) * 100) / 100;
+        return (
+          <div key={rf.title} className="space-y-2">
+            <h3 className="text-sm font-semibold text-slate-900">{rf.title}</h3>
+            <Tiles
+              tiles={[
+                { label: "Per the schedule", value: money(rf.closingRebuilt), note: "Last year's audited + debits − credits" },
+                { label: "Per the trial balance", value: money(rf.closingTb) },
+                difference === 0
+                  ? { label: "Difference", value: "✓ Agrees", tone: "good" }
+                  : { label: "Difference", value: money(difference), note: difference > 0 ? "Schedule above the TB" : "Schedule below the TB", tone: "bad" },
+              ]}
+            />
+            {d?.reconciliation && <ReconciliationView r={d.reconciliation} />}
+            <details className="group/sub text-sm">
+              <summary className={`${summaryClass} py-1 text-slate-700`}>
+                <Chevron group="sub" />
+                How the schedule figure is worked out
+              </summary>
+              <div className="mt-1 max-w-md pl-5">
+                <ScheduleRollforward rf={rf} />
+              </div>
+            </details>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function StopRuleNotice({ result }: { result: RunResult }) {
   return result.outcome === "stopped" ? (
-    <Notice kind="error">
-      Stopped by the stop rule: {result.differences.length} difference(s) must be fixed before the client&apos;s statements are examined. Every difference across all line items is listed in its cycle.
-    </Notice>
+    <Notice kind="error">Stopped: {result.differences.length === 1 ? "1 difference" : `${result.differences.length} differences`} to fix before the client&apos;s statements are examined.</Notice>
   ) : (
-    <Notice kind="info">Every check before the statements agreed exactly, so the client&apos;s four statements were examined.</Notice>
+    <Notice kind="info">Every check agreed, so the client&apos;s four statements were examined.</Notice>
   );
 }

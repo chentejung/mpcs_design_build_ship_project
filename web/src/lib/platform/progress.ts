@@ -24,12 +24,12 @@ export function runIsStale(prep: Preparation, run: LatestRun): boolean {
   const used = new Set(run.file_version_ids);
   if (prep.basis.some((v) => !used.has(v))) return true;
   const started = Date.parse(run.started_at);
-  const steps = [prep.columns, prep.accounts, ...(prep.classification.needed ? [prep.classification] : [])];
+  const steps = [prep.columns, prep.accounts];
   return [...steps.map((s) => s.confirmation?.confirmed_at), prep.cycles.choice?.confirmed_at].some((at) => !!at && Date.parse(at) > started);
 }
 
 /** The preparation steps before a run, in order (the run page lists where each stands). */
-export const PREPARATION_SLUGS = ["files", "cycles", "cycle-files", "columns", "accounts", "classification"];
+export const PREPARATION_SLUGS = ["files", "cycles", "cycle-files", "columns", "accounts"];
 
 /**
  * The engagement's steps in order, for the status bar and the Previous / Next buttons. A step
@@ -44,7 +44,6 @@ export function preparationSteps(prep: Preparation, runCount: number, latestRun:
     { slug: "cycle-files", label: "Cycle files", state: prep.cycleFiles.status },
     { slug: "columns", label: "Column mapping", state: prep.columns.status },
     { slug: "accounts", label: "Account mapping", state: prep.accounts.status },
-    { slug: "classification", label: "Classification", state: prep.classification.status },
     { slug: "run", label: "Run", state: run },
     { slug: "results", label: "Results", state: runCount ? "done" : "locked" },
     { slug: "history", label: "Run history", state: runCount ? "done" : "locked" },

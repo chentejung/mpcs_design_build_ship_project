@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildFixture, type Fixture } from "@/lib/engine/fixtures";
 import { serviceClient, world } from "@/test-support/db";
-import { saveAccountMap, saveClassifications, saveColumnMaps, uploadFiles } from "./workspace";
+import { saveAccountMap, saveColumnMaps, uploadFiles } from "./workspace";
 import { startRun } from "./startRun";
 
 type World = Awaited<ReturnType<typeof world>>;
@@ -13,7 +13,6 @@ async function prepare(w: World, f: Fixture, who = w.erin) {
   }
   await saveColumnMaps(who.client, w.harbour, f.columnMaps, "manual");
   await saveAccountMap(who.client, w.harbour, f.accountMap, "manual");
-  await saveClassifications(who.client, w.harbour2026, f.classifications);
 }
 
 /** Last year completed on the platform, publishing the fixture's audited position. */

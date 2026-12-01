@@ -53,13 +53,13 @@ describe("examineEngagement: the cycles the auditor chose", () => {
     ]);
   });
 
-  it("requires journal-line classifications only when the revenue cycle is chosen", async () => {
+  it("runs without journal-line classifications, whether or not the revenue cycle is chosen", async () => {
     const f = await fixture("messy");
 
-    const chosen = await refusal(f, { classifications: {} });
+    const chosen = await run(f, { classifications: {} });
     const unchosen = await run(f, { classifications: {}, cycles: ALL_BUT_REVENUE });
 
-    expect(chosen.problems.map((p) => p.code)).toEqual(["unclassified-line"]);
+    expect(chosen.outcome).toBe("stopped");
     // Without the revenue cycle's checks only the late accrual's two lines differ, and the suspense balance is still flagged.
     expect(unchosen.outcome).toBe("stopped");
     expect(unchosen.differences.map(shape)).toEqual(f.answerKey.differences.filter((d) => d.kind === "shallow-rebuilt-vs-tb").map(shape));

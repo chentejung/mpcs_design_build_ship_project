@@ -25,7 +25,7 @@ export default async function Columns({ params }: PageProps<"/engagements/[id]/c
 
   return (
     <div className="space-y-4">
-      <Card title="Column mapping" description="Each column of each uploaded spreadsheet is matched to the field the examination reads. Headers with the expected name match on their own; others are matched by rule or suggested by AI. Check them and confirm, even when nothing needs changing. Confirmed mappings are kept for this client and offered again next year.">
+      <Card title="Column mapping">
         <StepStatusNotice status={step.status} confirmation={step.confirmation} what="the column mapping" names={names} />
       </Card>
       {step.slots.some((c) => c.problems.length > 0) && (

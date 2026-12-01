@@ -32,12 +32,9 @@ export default async function CycleFiles({ params }: PageProps<"/engagements/[id
       <Card
         title="Cycle files"
         description={
-          <>
-            The files the chosen cycles&apos; checks read, on top of the engagement files.{" "}
-            <Link className={linkClass} href={`/engagements/${id}/cycles`}>
-              Change the cycles
-            </Link>
-          </>
+          <Link className={linkClass} href={`/engagements/${id}/cycles`}>
+            Change the cycles
+          </Link>
         }
       >
         {prep.cycleFiles.status === "skipped" ? (
@@ -59,14 +56,14 @@ export default async function CycleFiles({ params }: PageProps<"/engagements/[id
 
       {cycles.map(({ cycle, slots }) => (
         <section key={cycle.slug} className="space-y-3">
-          <SectionHeading title={cycle.name} actions={<Badge tone={cycle.deep ? "blue" : "slate"}>{depthLabel(cycle)}</Badge>} description={slots.length ? `${slots.length} file${slots.length === 1 ? "" : "s"} read by this cycle's checks.` : undefined} />
+          <SectionHeading title={cycle.name} actions={<Badge tone={cycle.deep ? "blue" : "slate"}>{depthLabel(cycle)}</Badge>} />
           {slots.length ? (
             slots.map((s) => (
               <SlotCard key={s.template.id} s={s} engagementId={id} canPrepare={canPrepare} uploadedBy={s.version ? names.get(s.version.uploaded_by) : undefined} usedBy={s.version ? (use.get(s.version.id) ?? []) : []} />
             ))
           ) : (
             <Card tone="muted">
-              <p className="text-sm text-slate-800">No extra files in this template version: the {cycle.name.toLowerCase()} gets the trial balance and change analysis checks from the engagement files.</p>
+              <p className="text-sm text-slate-800">No extra files in this template version.</p>
             </Card>
           )}
         </section>

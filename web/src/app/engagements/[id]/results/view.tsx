@@ -179,7 +179,7 @@ export function FluctuationTable({ fluctuations, v, settings }: { fluctuations: 
   return (
     <>
       <p className="mb-2 text-xs text-slate-600">
-        Explanation needed above both {settings.fluctuationPercent}% and {money(settings.fluctuationAmount)}. Fluctuations never stop a run.
+        Explanation needed above both {settings.fluctuationPercent}% and {money(settings.fluctuationAmount)}.
       </p>
       {fluctuations.length === 0 ? (
         <Empty>No line items to compare.</Empty>

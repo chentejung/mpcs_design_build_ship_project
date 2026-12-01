@@ -3,7 +3,7 @@
 // produced them have none, and the caller shows NotInThisRun instead.
 import { Badge, Card, Empty } from "@/app/components/ui";
 import { amount, noteAnchor, percent, ratioValue } from "@/app/components/figures";
-import type { ChangeAnalysis, ChangeDriver, DisclosureNote, EngagementSettings, FinancialStatements, KeyRatio, PresentedStatement } from "@/lib/engine";
+import type { ChangeAnalysis, ChangeDriver, DisclosureNote, FinancialStatements, KeyRatio, PresentedStatement } from "@/lib/engine";
 
 const num = "text-right tabular-nums whitespace-nowrap";
 const head = "px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-700";
@@ -196,9 +196,7 @@ export function DisclosureNotes({ notes, unit, currency }: { notes: DisclosureNo
   if (!notes.length) return <Empty>No disclosure notes in this run.</Empty>;
   return (
     <div className="space-y-5">
-      <p className="text-sm text-slate-700">
-        The accounts classified under each note line, as the statements present them{currency ? ` (in ${unitText(currency, unit)})` : ""}.
-      </p>
+      {currency && <p className="text-sm text-slate-700">In {unitText(currency, unit)}</p>}
       {notes.map((n, i) => (
         <section key={n.key} id={noteAnchor(n.key)} aria-label={`Note ${i + 1}: ${n.title}`} className="scroll-mt-6 rounded-lg border border-slate-200 bg-white p-4">
           <h3 className="text-base font-semibold text-slate-900">
@@ -361,20 +359,12 @@ function Figures({ a }: { a: ChangeAnalysis }) {
 export function ChangeAnalysisView({
   analyses,
   ratios,
-  settings,
   cycleName,
 }: {
   analyses: ChangeAnalysis[] | undefined;
   ratios?: KeyRatio[];
-  settings?: Pick<EngagementSettings, "fluctuationPercent" | "fluctuationAmount">;
   cycleName?: string;
 }) {
-  const description = (
-    <>
-      How each line moved against last year&apos;s audited figure and what drove the change, worked out by code from the trial balance and journals. It informs your work and never stops a run
-      {settings ? `; a line needs your explanation above both ${settings.fluctuationPercent}% and ${amount(settings.fluctuationAmount)}` : ""}.
-    </>
-  );
   if (!analyses) {
     return (
       <Card title={cycleName ? `Initial analytical review: ${cycleName}` : "Initial analytical review"}>
@@ -388,7 +378,7 @@ export function ChangeAnalysisView({
   const others = mine.filter((a) => !a.needsExplanation);
 
   return (
-    <Card title={cycleName ? `Initial analytical review: ${cycleName}` : "Initial analytical review"} description={description}>
+    <Card title={cycleName ? `Initial analytical review: ${cycleName}` : "Initial analytical review"}>
       <div className="space-y-5">
         <section aria-label="Lines needing explanation" className="space-y-3">
           <h3 className="text-sm font-semibold text-slate-900">Needs your explanation ({toExplain.length})</h3>

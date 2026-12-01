@@ -217,7 +217,6 @@ function NoteCompositionView({ rows, composition }: { rows: Row[]; composition: 
       <h3 id="note-composition" className="text-base font-semibold text-navy-950">
         Classified under each note line
       </h3>
-      <p className="mt-0.5 text-sm text-slate-700">How the statements will present these accounts: each face caption and note line with the accounts mapped to it. Check the composition before you confirm.</p>
       {unmapped.length > 0 && (
         <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
           <span aria-hidden="true">⚠ </span>Not yet classified: {unmapped.map((a) => `${a.account} ${a.name}`.trim()).join(", ")}.

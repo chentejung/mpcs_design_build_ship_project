@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildFixture, type Fixture } from "@/lib/engine/fixtures";
 import { auditor, serviceClient, world } from "@/test-support/db";
-import { confirmStep, latestFileVersions, saveAccountMap, saveClassifications, saveColumnMaps, saveCycleChoice, uploadFiles } from "./workspace";
+import { confirmStep, latestFileVersions, saveAccountMap, saveColumnMaps, saveCycleChoice, uploadFiles } from "./workspace";
 import { getPreparation } from "./preparation";
 import { startRun } from "./startRun";
 import { confirmPreparationStep } from "./confirm";
@@ -15,7 +15,6 @@ async function prepare(w: World, f: Fixture, who = w.erin) {
   }
   await saveColumnMaps(who.client, w.harbour, f.columnMaps, "manual");
   await saveAccountMap(who.client, w.harbour, f.accountMap, "manual");
-  await saveClassifications(who.client, w.harbour2026, f.classifications);
   await saveCycleChoice(who.client, w.harbour2026, ["Revenue cycle"]);
 }
 
@@ -27,7 +26,7 @@ async function completeLastYear(w: World, f: Fixture) {
 const harbour2026 = (w: World) => ({ id: w.harbour2026, client_id: w.harbour, period_start: "2026-01-01", year_end: "2026-12-31" });
 const statuses = async (w: World, who = w.erin) => {
   const p = await getPreparation(who.client, harbour2026(w));
-  return { files: p.files.status, columns: p.columns.status, accounts: p.accounts.status, classification: p.classification.status, ready: p.ready, basis: p.basis };
+  return { files: p.files.status, columns: p.columns.status, accounts: p.accounts.status, ready: p.ready, basis: p.basis };
 };
 
 describe("confirming preparation steps", () => {
@@ -42,7 +41,7 @@ describe("confirming preparation steps", () => {
     await prepare(w, clean);
 
     const before = await statuses(w);
-    expect(before).toMatchObject({ files: "done", columns: "review", accounts: "locked", classification: "locked", ready: false });
+    expect(before).toMatchObject({ files: "done", columns: "review", accounts: "locked", ready: false });
 
     // Even a forged confirmer and time are replaced by the database.
     const { error } = await w.erin.client
@@ -52,11 +51,10 @@ describe("confirming preparation steps", () => {
     const { data } = await w.alice.client.from("step_confirmations").select("step, confirmed_by, confirmed_at").eq("engagement_id", w.harbour2026);
     expect(data).toEqual([{ step: "columns", confirmed_by: w.erin.id, confirmed_at: expect.any(String) }]);
     expect(Date.parse(data![0].confirmed_at)).toBeGreaterThan(Date.parse("2020-01-01"));
-    expect(await statuses(w)).toMatchObject({ columns: "done", accounts: "review", classification: "locked" });
+    expect(await statuses(w)).toMatchObject({ columns: "done", accounts: "review" });
 
     await confirmStep(w.erin.client, w.harbour2026, "accounts", before.basis);
-    await confirmStep(w.erin.client, w.harbour2026, "classification", before.basis);
-    expect(await statuses(w)).toMatchObject({ columns: "done", accounts: "done", classification: "done", ready: true });
+    expect(await statuses(w)).toMatchObject({ columns: "done", accounts: "done", ready: true });
   });
 
   it("doesn't let a reviewer confirm a step", async () => {
@@ -92,22 +90,21 @@ describe("confirming preparation steps", () => {
     await completeLastYear(w, clean);
     await prepare(w, clean);
     const { basis } = await statuses(w);
-    for (const step of ["columns", "accounts", "classification"] as const) await confirmStep(w.erin.client, w.harbour2026, step, basis);
+    for (const step of ["columns", "accounts"] as const) await confirmStep(w.erin.client, w.harbour2026, step, basis);
     expect((await statuses(w)).ready).toBe(true);
 
     await uploadFiles(w.erin.client, w.harbour2026, "currentTb", [clean.files.currentTb!]);
     const after = await statuses(w);
-    expect(after).toMatchObject({ files: "done", columns: "redo", accounts: "redo", classification: "redo", ready: false });
+    expect(after).toMatchObject({ files: "done", columns: "redo", accounts: "redo", ready: false });
 
     await confirmStep(w.erin.client, w.harbour2026, "columns", after.basis);
-    expect(await statuses(w)).toMatchObject({ columns: "done", accounts: "redo", classification: "redo" });
+    expect(await statuses(w)).toMatchObject({ columns: "done", accounts: "redo" });
     await confirmStep(w.erin.client, w.harbour2026, "accounts", after.basis);
-    await confirmStep(w.erin.client, w.harbour2026, "classification", after.basis);
     expect((await statuses(w)).ready).toBe(true);
 
     // Confirming an earlier step again makes the later ones stale.
     await confirmStep(w.erin.client, w.harbour2026, "columns", after.basis);
-    expect(await statuses(w)).toMatchObject({ columns: "done", accounts: "redo", classification: "redo", ready: false });
+    expect(await statuses(w)).toMatchObject({ columns: "done", accounts: "redo", ready: false });
   });
 
   it("confirms in order only, saving the rule matches it was shown, and refuses while something needs a choice", async () => {
@@ -127,10 +124,8 @@ describe("confirming preparation steps", () => {
     expect(maps).toEqual(expect.arrayContaining(Object.entries(messy.columnMaps.journals!).map(([header, field]) => ({ header, field, source: "rule" }))));
 
     await saveAccountMap(w.erin.client, w.harbour, messy.accountMap, "manual");
-    expect(await confirmPreparationStep(w.erin.client, e, "accounts")).toMatchObject({ ok: expect.stringMatching(/^Account mapping confirmed/) });
-    expect(await confirmPreparationStep(w.erin.client, e, "classification")).toEqual({ error: "Every listed journal line needs a category (or Defer) first." });
-    await saveClassifications(w.erin.client, w.harbour2026, messy.classifications);
-    expect(await confirmPreparationStep(w.erin.client, e, "classification")).toMatchObject({ ok: expect.any(String) });
+    expect(await confirmPreparationStep(w.erin.client, e, "accounts")).toEqual({ ok: "Account mapping confirmed. Next: the run." });
+    // No classification step: the suspense line no rule places doesn't hold up the run.
     expect((await statuses(w)).ready).toBe(true);
 
     const started = await startRun(w.harbour2026, { db: w.erin.client, admin: serviceClient() });
@@ -142,7 +137,7 @@ describe("confirming preparation steps", () => {
     await completeLastYear(w, clean);
     await prepare(w, clean);
     const { basis } = await statuses(w);
-    for (const step of ["columns", "accounts", "classification"] as const) await confirmStep(w.erin.client, w.harbour2026, step, basis);
+    for (const step of ["columns", "accounts"] as const) await confirmStep(w.erin.client, w.harbour2026, step, basis);
 
     const pdf = { name: "Board minutes.pdf", data: new TextEncoder().encode("%PDF-1.4 minutes") };
     const docx = { name: "Contract.docx", data: clean.files.clientStatements!.data };

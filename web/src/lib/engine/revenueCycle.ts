@@ -1,8 +1,9 @@
-// The revenue cycle's deterministic checks (ported from the former audit-start scripts). Rebuilds the
-// trade receivables rollforwards (gross and loss allowance) from last year's audited closing balance
-// plus every journal line of the year, compares them with the TB, the aged listing and, when the
-// client provided them, its line-item schedules; re-performs the provision matrix when present;
-// rebuilds revenue; and runs the cycle's cross-checks.
+// The revenue cycle's deterministic checks (ported from the former audit-start scripts). Works out
+// trade receivables (gross and loss allowance) from last year's audited closing balance plus the
+// debits and credits on the client's trade receivables schedule and agrees them to the TB, finding
+// in the journal export the transactions behind any difference; compares the aged listing with the
+// TB; re-performs the provision matrix when present; rebuilds revenue; and runs the cycle's
+// cross-checks on the journal lines the rules place.
 import { balanceOf, type AccountSets } from "./accounts";
 import { IMPAIRMENT, REVENUE, TRADE_RECEIVABLES } from "./catalogue";
 import { candidates, multisetMinus, type CandidateContext, type Findings } from "./findings";
@@ -16,6 +17,8 @@ import type {
   GrossCategory,
   LineCategory,
   ProvisionMatrixReperformance,
+  Reconciliation,
+  ReconcilingLine,
   Rollforward,
   SourceRef,
   TradeReceivablesComponent,
@@ -46,38 +49,13 @@ export type CycleOutput = {
   notes: string[];
 };
 
-type Movement = { category: LineCategory | "unclassified"; label: string; sign: 1 | -1 | 0 };
-
-// Amounts are oriented so the balance is positive: debit-positive for gross receivables,
-// credit-positive for the loss allowance. sign +1 adds, −1 deducts (shown positive), 0 is signed.
-const MOVEMENTS: Record<TradeReceivablesComponent, Movement[]> = {
-  gross: [
-    { category: "credit-sale", label: "Credit sales", sign: 1 },
-    { category: "receipt", label: "Cash receipts", sign: -1 },
-    { category: "credit-note", label: "Credit notes", sign: -1 },
-    { category: "write-off", label: "Write-offs", sign: -1 },
-    { category: "fx", label: "Foreign exchange", sign: 0 },
-    { category: "reclassification", label: "Reclassifications", sign: 0 },
-    { category: "unclassified", label: "Unclassified", sign: 0 },
-  ],
-  "loss-allowance": [
-    { category: "charge", label: "Impairment charge", sign: 1 },
-    { category: "reversal", label: "Reversals", sign: -1 },
-    { category: "write-off-used", label: "Write-offs used", sign: -1 },
-    { category: "fx", label: "Foreign exchange", sign: 0 },
-    { category: "unclassified", label: "Unclassified", sign: 0 },
-  ],
-};
-
 export const ALLOWED_CATEGORIES: Record<TradeReceivablesComponent, (GrossCategory | AllowanceCategory)[]> = {
   gross: ["credit-sale", "receipt", "credit-note", "write-off", "fx", "reclassification"],
   "loss-allowance": ["charge", "reversal", "write-off-used", "fx"],
 };
 
 const TITLES: Record<TradeReceivablesComponent, string> = { gross: "Gross trade receivables", "loss-allowance": "Loss allowance" };
-const SHEETS: Record<TradeReceivablesComponent, string> = { gross: "Rollforward", "loss-allowance": "Allowance rollforward" };
 const orient = (component: TradeReceivablesComponent, amount: number) => (component === "gross" ? amount : -amount);
-const shown = (m: { sign: number }, total: number) => (m.sign === -1 ? round2(-total) : total);
 const src = (l: JournalLine): SourceRef => ({ slot: l.slot, file: l.file, sheet: "Journal lines", row: l.row, entry: l.entry });
 
 const BUCKETS = ["Not yet due", "1-30 days", "31-60 days", "61-90 days", "Over 90 days"];
@@ -149,6 +127,30 @@ export function classifyLines(journals: JournalLine[], sets: AccountSets, classi
   return { placed, unplaced, byEntry };
 }
 
+/**
+ * Compares the schedule's lines on one component's accounts with the journal export's: lines only in
+ * the export, lines only on the schedule, and the same entry and account with a different amount.
+ * `difference` is the schedule's closing less the trial balance, oriented like the component.
+ */
+function reconcile(component: TradeReceivablesComponent, ledger: (JournalLine & { id: string })[], schedule: (JournalLine & { id: string })[], difference: number): Reconciliation {
+  const journalOnly = multisetMinus(ledger, schedule);
+  const scheduleOnly: (JournalLine & { id: string })[] = [];
+  const amountDiffers: Reconciliation["amountDiffers"] = [];
+  for (const l of multisetMinus(schedule, ledger)) {
+    const i = journalOnly.findIndex((j) => j.entry === l.entry && j.account === l.account);
+    if (i < 0) {
+      scheduleOnly.push(l);
+      continue;
+    }
+    const [j] = journalOnly.splice(i, 1);
+    amountDiffers.push({ entry: l.entry, date: l.date, account: l.account, accountName: l.accountName || j.accountName, description: l.description || j.description, journal: j.amount, schedule: l.amount, sources: [src(j), src(l)] });
+  }
+  const line = (l: JournalLine): ReconcilingLine => ({ entry: l.entry, date: l.date, account: l.account, accountName: l.accountName, description: l.description, amount: l.amount, source: src(l) });
+  const debitPositive = round2(sum(scheduleOnly.map((l) => l.amount)) - sum(journalOnly.map((l) => l.amount)) + sum(amountDiffers.map((d) => d.schedule - d.journal)));
+  const explained = orient(component, debitPositive);
+  return { journalOnly: journalOnly.map(line), scheduleOnly: scheduleOnly.map(line), amountDiffers, explained, unexplained: round2(difference - explained) };
+}
+
 export function examineRevenueCycle(input: CycleInput, findings: Findings): CycleOutput {
   const { settings, sets, journals, listing } = input;
   const { gross, allowance, revenue, cash, impairment, tax } = sets;
@@ -202,177 +204,60 @@ export function examineRevenueCycle(input: CycleInput, findings: Findings): Cycl
   }
 
   // -------------------------------------------------------------------------
-  // Trade receivables rollforwards
+  // Trade receivables per the client's schedule: last year's audited closing plus the schedule's
+  // debits less its credits, agreed to the trial balance. When they differ, the journal export
+  // shows which transactions make the difference.
   // -------------------------------------------------------------------------
   const rollforwards: Rollforward[] = [];
   const byComponent: Partial<Record<TradeReceivablesComponent, Rollforward>> = {};
   const schedLines = input.arSchedule ? withIds(input.arSchedule.lines) : [];
+  const ledgerLines = withIds(journals);
   for (const component of ["gross", "loss-allowance"] as const) {
     const own = component === "gross" ? gross : allowance;
+    if (!own.size) continue;
     const title = TITLES[component];
-    const sheet = SHEETS[component];
+    const accounts = [...own].sort().join(", ");
     const audited = orient(component, balanceOf(input.opening, own));
     const tbClosing = orient(component, balanceOf(input.tb, own));
-    const lines = placed.filter((c) => c.component === component);
-    if (!own.size) continue;
-    const rf = input.arSchedule ? input.arSchedule.rollforwards[sheet] : null;
-    const scheduleSrc = (r?: RollforwardRow): SourceRef => ({ slot: "arSchedule", file: input.arSchedule?.file, sheet, row: r?.row });
+    const onSchedule = schedLines.filter((l) => own.has(l.account));
+    const debits = sum(onSchedule.filter((l) => l.amount > 0).map((l) => l.amount));
+    const credits = round2(-sum(onSchedule.filter((l) => l.amount < 0).map((l) => l.amount)));
+    // Oriented so the balance is positive: debits increase gross receivables, credits the allowance.
+    const [increases, decreases] = component === "gross" ? [debits, credits] : [credits, debits];
+    const closing = round2(audited + increases - decreases);
+    const SCHEDULE_SRC: SourceRef = { slot: "arSchedule", file: input.arSchedule?.file, sheet: "Journal lines" };
 
-    if (input.arSchedule && !rf && (audited || tbClosing || lines.length)) {
-      findings.difference({
-        kind: "schedule-missing",
-        lineItem: TRADE_RECEIVABLES,
-        movement: title,
-        description: `The trade receivables schedule has no "${sheet}" sheet although the ledger has ${title.toLowerCase()} accounts.`,
-        expected: tbClosing,
-        actual: 0,
-        sources: [scheduleSrc()],
-      });
-    }
-
-    const row = (label: string) => rf?.find((r) => r.label.toLowerCase() === label.toLowerCase());
-    const schedOpening = row("Opening balance");
-    const schedClosing = row("Closing balance");
-    const journalLines = withIds(journals).filter((l) => own.has(l.account)).map((l) => ({ ...l, amount: orient(component, l.amount) }));
-    const scheduleLines = schedLines.filter((l) => own.has(l.account)).map((l) => ({ ...l, amount: orient(component, l.amount) }));
-    const missingFromSchedule = rf ? multisetMinus(journalLines, scheduleLines) : [];
-    const missingFromJournals = rf ? multisetMinus(scheduleLines, journalLines) : [];
-    const outsidePeriod = scheduleLines.filter((l) => l.date < settings.periodStart || l.date > settings.yearEnd);
-    const openingDifference = rf ? round2((schedOpening?.amount ?? 0) - audited) : 0;
-    const ctx: CandidateContext = {
-      lines: [...journalLines, ...missingFromJournals],
-      missingFromSchedule,
-      missingFromJournals,
-      outsidePeriod,
-      unclassified: unclassifiedOf(component),
-      typedClosing: Boolean(schedClosing && !schedClosing.formula),
-      openingDifference,
-    };
-
-    if (rf) {
-      findings.difference({
-        kind: "opening-balance",
-        lineItem: TRADE_RECEIVABLES,
-        movement: title,
-        description: `${title} opening balance on the schedule does not agree with last year's audited closing balance.`,
-        expected: audited,
-        actual: schedOpening?.amount ?? 0,
-        sources: [scheduleSrc(schedOpening), PRIOR_SRC],
-        candidates: candidates(openingDifference, {}),
-      });
-    }
-
-    let rebuiltClosing = audited;
-    const rows: Rollforward["rows"] = [{ label: "Opening balance", rebuilt: audited, schedule: rf ? (schedOpening?.amount ?? null) : null }];
-    for (const m of MOVEMENTS[component]) {
-      const ls = lines.filter((c) => c.category === m.category);
-      const total = sum(ls.map((c) => orient(component, c.amount)));
-      rebuiltClosing = round2(rebuiltClosing + total);
-      const r = row(m.label);
-      rows.push({ label: m.label, rebuilt: shown(m, total), schedule: r?.amount ?? null });
-      if (m.category === "unclassified") {
-        findings.judgement({
-          kind: "unclassified-lines",
-          lineItem: TRADE_RECEIVABLES,
-          movement: title,
-          description: `${ls.length} ${title.toLowerCase()} journal line(s) are Unclassified: the auditor deferred them, so the rebuilt rollforward carries them as "Unclassified".`,
-          expected: 0,
-          actual: total,
-          sources: ls.map(src),
-          restsOnUnclassified: true,
-        });
-        continue;
-      }
-      if (!rf) continue;
-      const movementLines = ls.map((c) => ({ ...c, amount: orient(component, c.amount) }));
-      findings.difference({
-        kind: "schedule-movement",
-        lineItem: TRADE_RECEIVABLES,
-        movement: `${title}: ${m.label}`,
-        description: `${m.label} on the ${title.toLowerCase()} rollforward does not agree with the journal lines classified as ${m.label.toLowerCase()}.`,
-        expected: shown(m, total),
-        actual: r?.amount ?? 0,
-        sources: [scheduleSrc(r), ...ls.slice(0, 20).map(src)],
-        restsOnUnclassified: unclassifiedOf(component) !== 0,
-        candidates: candidates(round2((r?.amount ?? 0) - shown(m, total)), { ...ctx, lines: [...movementLines, ...(ctx.lines ?? [])] }),
-      });
-    }
-    rows.push({ label: "Closing balance", rebuilt: rebuiltClosing, schedule: rf ? (schedClosing?.amount ?? null) : null });
-
-    if (rf) {
-      const known = new Set(["opening balance", "closing balance", ...MOVEMENTS[component].map((m) => m.label.toLowerCase())]);
-      const unknownRows = rf.filter((r) => !known.has(r.label.toLowerCase()) && r.amount != null);
-      for (const r of unknownRows) {
-        findings.difference({
-          kind: "schedule-unknown-movement",
-          lineItem: TRADE_RECEIVABLES,
-          movement: `${title}: ${r.label}`,
-          keySuffix: r.label,
-          description: `The schedule has a movement "${r.label}" that is not in the schedule template; its lines should be classified into a template movement.`,
-          expected: 0,
-          actual: r.amount ?? 0,
-          sources: [scheduleSrc(r)],
-        });
-      }
-      // The schedule's own arithmetic: its closing should follow from its opening and movements.
-      const schedArith = round2(
-        (schedOpening?.amount ?? 0) +
-          MOVEMENTS[component].reduce((s, m) => {
-            const r = row(m.label);
-            return s + (r?.amount == null ? 0 : m.sign === -1 ? -r.amount : r.amount);
-          }, 0) +
-          unknownRows.reduce((s, r) => s + (r.amount ?? 0), 0),
-      );
-      findings.difference({
-        kind: "schedule-arithmetic",
-        lineItem: TRADE_RECEIVABLES,
-        movement: title,
-        description: `${title} closing balance on the schedule does not follow from the schedule's own opening balance and movements.`,
-        expected: schedArith,
-        actual: schedClosing?.amount ?? 0,
-        sources: [scheduleSrc(schedClosing)],
-        candidates: candidates(round2((schedClosing?.amount ?? 0) - schedArith), { typedClosing: ctx.typedClosing }),
-      });
-      findings.difference({
-        kind: "rebuilt-vs-schedule",
-        lineItem: TRADE_RECEIVABLES,
-        movement: title,
-        description: `${title} closing balance on the schedule does not agree with last year's audited closing plus the year's journal lines.`,
-        expected: rebuiltClosing,
-        actual: schedClosing?.amount ?? 0,
-        sources: [scheduleSrc(schedClosing)],
-        restsOnUnclassified: unclassifiedOf(component) !== 0,
-        candidates: candidates(round2((schedClosing?.amount ?? 0) - rebuiltClosing), ctx),
-      });
-      findings.difference({
-        kind: "schedule-vs-tb",
-        lineItem: TRADE_RECEIVABLES,
-        movement: title,
-        description: `${title} closing balance on the schedule does not agree with the trial balance.`,
-        expected: tbClosing,
-        actual: schedClosing?.amount ?? 0,
-        sources: [scheduleSrc(schedClosing), TB_SRC],
-        candidates: candidates(round2((schedClosing?.amount ?? 0) - tbClosing), ctx),
-      });
-    }
+    const difference = round2(closing - tbClosing);
+    const reconciliation = sameCents(difference, 0)
+      ? undefined
+      : reconcile(component, ledgerLines.filter((l) => own.has(l.account)), onSchedule, difference);
     findings.difference({
-      kind: "rebuilt-vs-tb",
+      kind: "schedule-vs-tb",
       lineItem: TRADE_RECEIVABLES,
       movement: title,
-      description: `${title} on the trial balance does not equal last year's audited closing plus the year's journal lines (the journal export and the TB disagree).`,
-      expected: rebuiltClosing,
-      actual: tbClosing,
-      sources: [TB_SRC, JOURNALS_SRC, PRIOR_SRC],
-      candidates: candidates(round2(tbClosing - rebuiltClosing), { lines: journalLines }),
+      description: onSchedule.length
+        ? `${title} (${accounts}) per the trade receivables schedule (last year's audited closing plus the schedule's debits less its credits) does not agree with the trial balance.`
+        : `The trade receivables schedule has no lines on ${accounts}, so ${title.toLowerCase()} per the schedule is last year's audited closing only, which does not agree with the trial balance.`,
+      expected: tbClosing,
+      actual: closing,
+      sources: [SCHEDULE_SRC, TB_SRC, PRIOR_SRC],
+      reconciliation,
     });
 
+    const [inLabel, outLabel] = component === "gross" ? ["Add: debits", "Less: credits"] : ["Add: credits", "Less: debits"];
     const result: Rollforward = {
       title,
       lineItem: TRADE_RECEIVABLES,
-      rows,
+      basis: "schedule",
+      rows: [
+        { label: "Opening balance (last year's audited)", rebuilt: audited, schedule: null },
+        { label: inLabel, rebuilt: increases, schedule: null },
+        { label: outLabel, rebuilt: decreases, schedule: null },
+        { label: "Closing balance per the schedule", rebuilt: closing, schedule: null },
+      ],
       openingAudited: audited,
-      closingRebuilt: rebuiltClosing,
-      closingSchedule: rf ? (schedClosing?.amount ?? null) : null,
+      closingRebuilt: closing,
+      closingSchedule: closing,
       closingTb: tbClosing,
       closingListing: null,
     };
@@ -632,8 +517,7 @@ export function examineRevenueCycle(input: CycleInput, findings: Findings): Cycl
   // Cross-check: credit sales less credit notes on receivables against the receivables side of
   // every revenue entry (revenue plus any sales tax on those entries).
   if (byComponent.gross) {
-    const g = byComponent.gross.rows;
-    const arNetSales = round2((g.find((r) => r.label === "Credit sales")?.rebuilt ?? 0) - (g.find((r) => r.label === "Credit notes")?.rebuilt ?? 0));
+    const arNetSales = sum(placed.filter((c) => c.component === "gross" && (c.category === "credit-sale" || c.category === "credit-note")).map((c) => c.amount));
     const revEntries = [...byEntry.values()].filter((ls) => ls.some((l) => revenue.has(l.account)) && ls.some((l) => gross.has(l.account)));
     const revenueSide = sum(revEntries.flatMap((ls) => ls.filter((l) => revenue.has(l.account) || tax.has(l.account)).map((l) => -l.amount)));
     findings.difference({
@@ -703,9 +587,9 @@ export function examineRevenueCycle(input: CycleInput, findings: Findings): Cycl
   }
 
   // Impairment loss: allowance charge − reversals + direct write-offs = the P&L line.
-  const allow = byComponent["loss-allowance"]?.rows ?? [];
-  const charge = allow.find((r) => r.label === "Impairment charge")?.rebuilt ?? 0;
-  const reversals = allow.find((r) => r.label === "Reversals")?.rebuilt ?? 0;
+  const allowanceLines = (category: LineCategory) => placed.filter((c) => c.component === "loss-allowance" && c.category === category);
+  const charge = round2(-sum(allowanceLines("charge").map((c) => c.amount)));
+  const reversals = sum(allowanceLines("reversal").map((c) => c.amount));
   const directWriteOffs = sum(placed.filter((c) => c.component === "gross" && c.category === "write-off" && c.via === "direct").map((c) => -c.amount));
   const impairmentExpected = round2(charge - reversals + directWriteOffs);
   findings.difference({

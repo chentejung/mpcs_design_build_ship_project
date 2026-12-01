@@ -5,12 +5,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { saveAccountMap, saveClassifications, saveColumnMaps, uploadFiles, type ConfirmableStep } from "@/lib/platform/workspace";
+import { saveAccountMap, saveColumnMaps, uploadFiles, type ConfirmableStep } from "@/lib/platform/workspace";
 import { getPreparation, mappingOf } from "@/lib/platform/preparation";
 import { chooseCycles, confirmPreparationStep } from "@/lib/platform/confirm";
 import { uploadProblem } from "@/lib/platform/uploads";
 import { startRun } from "@/lib/platform/startRun";
-import { SLOT_TEMPLATES, type AccountMap, type Classifications, type LineCategory, type SlotId } from "@/lib/engine";
+import { SLOT_TEMPLATES, type AccountMap, type SlotId } from "@/lib/engine";
 
 export type PrepState = { error?: string; ok?: string } | null;
 
@@ -130,21 +130,6 @@ export async function saveAccountsAction(engagementId: string, names: Record<str
     const result = await confirm(supabase, engagementId, "accounts");
     done(engagementId);
     return "ok" in result ? { ok: `${result.ok} The mapping is offered again next year.` } : result;
-  } catch (e) {
-    return { error: message(e) };
-  }
-}
-
-export async function saveClassificationsAction(engagementId: string, rows: ConfirmedRow[]): Promise<PrepState> {
-  try {
-    const supabase = await signedIn();
-    const classifications: Classifications = Object.fromEntries(
-      rows.filter((r) => r.value).map((r) => [r.id, { category: r.value as LineCategory | "deferred", ...(r.source === "ai" ? { aiSuggested: true } : {}) }]),
-    );
-    await saveClassifications(supabase, engagementId, classifications, Object.fromEntries(rows.filter((r) => r.reasoning).map((r) => [r.id, r.reasoning!])));
-    const result = await confirm(supabase, engagementId, "classification");
-    done(engagementId);
-    return result;
   } catch (e) {
     return { error: message(e) };
   }

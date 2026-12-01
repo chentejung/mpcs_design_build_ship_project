@@ -25,7 +25,7 @@ describe("Meridian Group plc (group): the answer key", () => {
 
     expect(result.judgementFlags.map(shape)).toEqual(expect.arrayContaining(f.answerKey.judgementFlags.map(shape)));
     expect(result.judgementFlags).toHaveLength(f.answerKey.judgementFlags.length);
-    expect(result.judgementFlags.map((j) => j.kind)).toEqual(expect.arrayContaining(["duplicate-invoice", "journal-entry-test", "revenue-unusual-account", "matrix-arithmetic", "suspense-balance", "ai-classified-line"]));
+    expect(result.judgementFlags.map((j) => j.kind)).toEqual(expect.arrayContaining(["duplicate-invoice", "journal-entry-test", "revenue-unusual-account", "matrix-arithmetic", "suspense-balance"]));
   });
 
   it("titles its statements \"Consolidated …\", as a draft while the run is stopped, and they cast and agree across statements", async () => {

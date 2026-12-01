@@ -65,7 +65,7 @@ One debit or credit to one ledger account within a journal entry.
 _Avoid_: Entry (when meaning one side only), record
 
 **Line-item schedule**:
-The client's sheet for one line item, listing every journal line that hit its accounts and its rollforward in a fixed layout, with formula cells showing how the client calculated the closing balance.
+The client's sheet for one line item, listing every journal line that hit its accounts in a fixed layout. The trade receivables schedule lists the lines on the gross and loss allowance accounts (e.g. 1100 and 1150) with debits and credits: last year's audited closing plus its debits less its credits is the closing balance the run agrees to the trial balance, and the journal export explains any difference (ADR 0005). The revenue schedule also has a rollforward sheet, with formula cells showing how the client calculated the closing balance.
 _Avoid_: Account item sheet, AR sheet, ledger extract
 
 **Supporting schedule**:
@@ -159,7 +159,7 @@ One audit of one client for one reporting year, with its own engagement team, ac
 _Avoid_: Project, job, audit information, client (the client is the audited company, not the audit)
 
 **Preparation**:
-The steps before a run, each confirmed by the auditor: uploading the engagement files, choosing the cycles to examine, uploading the chosen cycles' files, column mapping, account mapping, and (when the revenue cycle is chosen) classifying the journal lines the rules can't place.
+The steps before a run, each confirmed by the auditor: uploading the engagement files, choosing the cycles to examine, uploading the chosen cycles' files, column mapping and account mapping. No journal line is classified by hand: trade receivables come from the line-item schedule's debits and credits.
 _Avoid_: Setup (setup is opening the engagement), pre-processing
 
 **Completed engagement**:

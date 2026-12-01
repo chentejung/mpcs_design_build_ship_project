@@ -91,7 +91,7 @@ describe("recordRun on the fixture folders", () => {
 });
 
 describe("classifications from confirmations.json", () => {
-  it("lists a line no rule places as pending until confirmations.json says what to do with it", async () => {
+  it("lists a line no rule places as pending, without holding up the run (trade receivables come from the schedule)", async () => {
     const folder = copyOf(messy);
     fs.rmSync(path.join(folder, "revenue/trade-receivables/confirmations.json"));
     const deferred = keyOf(messy).deferredLines[0];
@@ -100,8 +100,8 @@ describe("classifications from confirmations.json", () => {
     const { record } = await recordRun(folder);
 
     expect(scan.classification.pending.map((l) => l.id)).toEqual([deferred.id]);
-    expect(scan.ready).toBe(false);
-    expect(record.result.outcome).toBe("refused");
+    expect(scan.ready).toBe(true);
+    expect(record.result.outcome).toBe("stopped");
   });
 
   it("shows a deferred line as Unclassified in the run and in flags.md", async () => {
@@ -117,7 +117,6 @@ describe("classifications from confirmations.json", () => {
     expect(scan.classification.deferred.map((l) => l.id)).toEqual([deferred.id]);
     if (record.result.outcome === "refused") throw new Error("refused");
     expect(record.result.classifications).toContainEqual(expect.objectContaining({ id: deferred.id, category: "unclassified", by: "deferred" }));
-    expect(record.result.judgementFlags.map((f) => f.kind)).toContain("unclassified-lines");
     expect(fs.readFileSync(path.join(runDir, "flags.md"), "utf8")).toContain("Unclassified");
   });
 });

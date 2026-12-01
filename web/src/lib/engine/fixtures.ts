@@ -794,49 +794,15 @@ export async function buildFixture(variant: FixtureVariant, options: FixtureOpti
   // Trade receivables schedule.
   const ar = d.lines.filter((l) => l.account === "1100" || l.account === "1150");
   let schedLines = ar;
-  const cls = (l: Line) => {
-    if (l.account === "1150") return l.description.startsWith("Write-off") ? "wou" : "charge";
-    if (l.description.startsWith("Invoice") || l.description.startsWith(SUSPENSE_POSTING)) return "sale";
-    if (l.description.startsWith("Receipt")) return "receipt";
-    if (l.description.startsWith("Credit note")) return "cn";
-    if (l.description.startsWith("Write-off")) return "wo";
-    return "other";
-  };
   let omitted: Line | undefined;
   if (d.messy) {
     // Plant (messy): a Harbour Foods receipt is missing from the schedule's journal lines.
     omitted = ar.find((l) => l.description.startsWith("Receipt") && l.description.includes("Harbour Foods") && l.date >= "2026-09-01");
     schedLines = ar.filter((l) => l !== omitted);
   }
-  const total = (c: string) => sum(schedLines.filter((l) => cls(l) === c).map((l) => Math.abs(l.amount)));
-  const openingTyped = d.messy ? d.PY_AR + 90 : d.PY_AR; // plant (messy): opening typed with two digits transposed (26,000 → 26,090)
-  const grossRf = [
-    ["Movement", "Amount"],
-    ["Opening balance", openingTyped],
-    ["Credit sales", total("sale")],
-    ["Cash receipts", total("receipt")],
-    ["Credit notes", total("cn")],
-    ["Write-offs", total("wo")],
-    ["Foreign exchange", 0],
-    ["Reclassifications", 0],
-    ["Closing balance", null],
-  ];
-  const allowRf = [
-    ["Movement", "Amount"],
-    ["Opening balance", d.PY_ALLOWANCE],
-    ["Impairment charge", total("charge")],
-    ["Reversals", 0],
-    ["Write-offs used", total("wou")],
-    ["Foreign exchange", 0],
-    ["Closing balance", null],
-  ];
-  const grossClose = round2(openingTyped + total("sale") - total("receipt") - total("cn") - total("wo"));
-  const allowClose = round2(d.PY_ALLOWANCE + total("charge") - total("wou"));
-  const arSchedule = book("trade-receivables-schedule.xlsx", [
-    ["Journal lines", journalRows(schedLines)],
-    ["Rollforward", grossRf, (ws) => (ws.B9 = { t: "n", v: grossClose, f: "B2+B3-B4-B5-B6+B7+B8" })],
-    ["Allowance rollforward", allowRf, (ws) => (ws.B7 = { t: "n", v: allowClose, f: "B2+B3-B4-B5+B6" })],
-  ]);
+  // Every line of the year on 1100 and 1150, with debits and credits: trade receivables per the
+  // schedule is last year's audited closing plus its debits less its credits.
+  const arSchedule = book("trade-receivables-schedule.xlsx", [["Journal lines", journalRows(schedLines)]]);
 
   // Aged listing.
   const listing = d.open.map((r) => ({ ...r, bucket: BUCKETS[bucketOf(r.due)] }));
@@ -885,6 +851,8 @@ export async function buildFixture(variant: FixtureVariant, options: FixtureOpti
     Object.entries(ACCOUNTS).map(([a, [, lineItem]]) => [a, a === "1100" ? { lineItem, component: "gross" } : a === "1150" ? { lineItem, component: "loss-allowance" } : { lineItem }]),
   );
 
+  // The web app classifies no journal line by hand. The command-line flow still may: the messy
+  // client's suspense posting is deferred there, which changes no difference or flag.
   const classifications: Classifications = {};
   if (d.messy) {
     const suspense = d.lines.find((l) => l.account === "1100" && l.description.startsWith(SUSPENSE_POSTING))!;
@@ -896,17 +864,13 @@ export async function buildFixture(variant: FixtureVariant, options: FixtureOpti
     const rate = RATES[d.kestrelBucket];
     const TR = "Trade receivables";
     key.differences.push(
-      { kind: "opening-balance", lineItem: TR, movement: "Gross trade receivables", difference: 90, why: "Opening typed 26,090 instead of the audited 26,000 (transposition)" },
-      { kind: "schedule-movement", lineItem: TR, movement: "Gross trade receivables: Cash receipts", difference: -R, why: `Receipt ${omitted!.entry} (${omitted!.description}) missing from the schedule` },
       {
-        kind: "schedule-movement",
+        kind: "schedule-vs-tb",
         lineItem: TR,
-        movement: "Gross trade receivables: Credit sales",
-        difference: 1250,
-        why: "The client's schedule counts the suspense posting as a credit sale; the auditor deferred it, so it stays unclassified",
+        movement: "Gross trade receivables",
+        difference: R,
+        why: `Receipt ${omitted!.entry} (${omitted!.description}) is in the journal export but missing from the schedule, so the schedule is ${R} above the TB`,
       },
-      { kind: "rebuilt-vs-schedule", lineItem: TR, movement: "Gross trade receivables", difference: round2(90 + R), why: "Opening typo + missing receipt" },
-      { kind: "schedule-vs-tb", lineItem: TR, movement: "Gross trade receivables", difference: round2(90 + R), why: "Opening typo + missing receipt" },
       {
         kind: "shallow-rebuilt-vs-tb",
         lineItem: "Accrued expenses",
@@ -917,7 +881,6 @@ export async function buildFixture(variant: FixtureVariant, options: FixtureOpti
       { kind: "shallow-rebuilt-vs-tb", lineItem: "Administrative expenses", movement: null, difference: d.LATE_ACCRUAL, why: "The other side of the accrual missing from the journal export" },
     );
     key.judgementFlags.push(
-      { kind: "unclassified-lines", lineItem: TR, movement: "Gross trade receivables", difference: 1250, why: "Dr receivables / Cr suspense: no rule places it and the auditor deferred it" },
       { kind: "suspense-balance", lineItem: "Other payables", movement: null, difference: -1250, why: "INV-1103's income sits in suspense (credit 1,250) instead of revenue, so suspense is not cleared at the year-end" },
       { kind: "credit-balances", lineItem: TR, movement: null, difference: -500, why: "Westbay Hotels overpaid by 500" },
       { kind: "matrix-bucket-gross", lineItem: TR, movement: BUCKETS[d.kestrelBucket], difference: d.KESTREL, why: "Kestrel Stores (individually assessed) also counted in the matrix" },

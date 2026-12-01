@@ -1,7 +1,7 @@
 // Collects stop-rule differences and judgement flags. A difference is anything non-zero to the cent;
 // a judgement flag is ranked by performance materiality and clearly trivial, and never stops a run.
 import { round2, sameCents, sum } from "./money";
-import type { Candidate, Difference, EngagementSettings, JudgementFlag, Rank, SourceRef } from "./types";
+import type { Candidate, Difference, EngagementSettings, JudgementFlag, Rank, Reconciliation, SourceRef } from "./types";
 
 export type FindingInput = {
   kind: string;
@@ -15,6 +15,7 @@ export type FindingInput = {
   sources?: SourceRef[];
   restsOnUnclassified?: boolean;
   candidates?: Candidate[];
+  reconciliation?: Reconciliation;
 };
 
 export function rankOf(amount: number, settings: Pick<EngagementSettings, "performanceMateriality" | "clearlyTrivial">): Rank {
@@ -33,7 +34,7 @@ export class Findings {
   /** Records a stop-rule difference unless the amounts agree to the cent. */
   difference(f: FindingInput) {
     const d = build(f);
-    if (d) this.differences.push({ ...d, candidates: f.candidates ?? [] });
+    if (d) this.differences.push({ ...d, candidates: f.candidates ?? [], ...(f.reconciliation ? { reconciliation: f.reconciliation } : {}) });
   }
 
   /** Records a judgement flag unless the amounts agree to the cent. */

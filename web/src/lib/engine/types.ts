@@ -152,6 +152,25 @@ export type Candidate = {
   entries?: string[];
 };
 
+/** A journal line behind a reconciling difference (debit positive). */
+export type ReconcilingLine = { entry: string; date: string; account: string; accountName: string; description: string; amount: number; source: SourceRef };
+
+/**
+ * The transactions that make a difference between a client schedule and the trial balance, found by
+ * comparing the schedule's lines with the journal export's lines on the same accounts.
+ */
+export type Reconciliation = {
+  /** In the journal export but not on the schedule. */
+  journalOnly: ReconcilingLine[];
+  /** On the schedule but not in the journal export. */
+  scheduleOnly: ReconcilingLine[];
+  /** The same entry and account in both, with a different amount (debit positive). */
+  amountDiffers: { entry: string; date: string; account: string; accountName: string; description: string; journal: number; schedule: number; sources: SourceRef[] }[];
+  /** How much of the difference these lines explain, and what is left (in the difference's terms). */
+  explained: number;
+  unexplained: number;
+};
+
 /** A stop-rule item: any non-zero difference, to the cent. */
 export type Difference = {
   key: string;
@@ -166,12 +185,14 @@ export type Difference = {
   sources: SourceRef[];
   restsOnUnclassified: boolean;
   candidates: Candidate[];
+  /** For a schedule that disagrees with the trial balance: the journal lines that make the difference. */
+  reconciliation?: Reconciliation;
 };
 
 export type Rank = "above-pm" | "between" | "clearly-trivial";
 
 /** An item needing the auditor's judgement, ranked by performance materiality and clearly trivial. */
-export type JudgementFlag = Omit<Difference, "candidates"> & { rank: Rank };
+export type JudgementFlag = Omit<Difference, "candidates" | "reconciliation"> & { rank: Rank };
 
 export type Fluctuation = {
   key: string;
@@ -295,6 +316,8 @@ export type RollforwardRow = { label: string; rebuilt: number; schedule: number 
 
 export type Rollforward = {
   title: string;
+  /** "schedule": every row is from the client's schedule (no rebuilt column); absent: rebuilt from the journals and compared with the schedule. */
+  basis?: "schedule";
   lineItem: string;
   rows: RollforwardRow[];
   openingAudited: number;

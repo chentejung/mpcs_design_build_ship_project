@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { Page } from "@/app/components/AppHeader";
-import { Badge, linkClass, longDate } from "@/app/components/ui";
+import { Badge, longDate } from "@/app/components/ui";
 import { loadEngagement, loadPreparation, loadRuns, loadSteps } from "./context";
+import { EngagementTabs } from "./EngagementTabs";
 import { StepBar } from "./StepBar";
 
 /** Per-user data read at request time: navigating here may wait for it. */
@@ -23,23 +23,8 @@ export default async function EngagementLayout({ children, params }: LayoutProps
           <span className="text-sm text-slate-700">Year ended {longDate(engagement.year_end)}</span>
           {prep.opening === "pending" && <Badge tone="amber">Opening balances pending</Badge>}
         </div>
-        {/* Views, not steps: always reachable, whatever the preparation's state. */}
-        <nav aria-label="Engagement views" className="flex gap-4 text-sm">
-          <Link className={linkClass} href={`/engagements/${id}`}>
-            Setup
-          </Link>
-          {runs.length > 0 && (
-            <>
-              <Link className={linkClass} href={`/engagements/${id}/results`}>
-                Latest results
-              </Link>
-              <Link className={linkClass} href={`/engagements/${id}/history`}>
-                Run history
-              </Link>
-            </>
-          )}
-        </nav>
       </div>
+      <EngagementTabs id={id} hasRun={runs.length > 0} />
       <StepBar id={id} steps={steps} />
       <div className="mt-6">{children}</div>
     </Page>

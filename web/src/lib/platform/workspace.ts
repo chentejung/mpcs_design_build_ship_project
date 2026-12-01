@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { AccountMap, Classifications, ColumnMaps, EngagementSettings, LineCategory, SlotId, UploadedFile } from "@/lib/engine";
+import type { AccountMap, ColumnMaps, EngagementSettings, SlotId, UploadedFile } from "@/lib/engine";
 
 export const BUCKET = "engagement-files";
 
@@ -111,8 +111,8 @@ export async function slotVersions(db: SupabaseClient, engagementId: string, slo
 }
 
 /** Preparation steps the auditor confirms. */
-export type ConfirmableStep = "columns" | "accounts" | "classification";
-export const CONFIRMABLE_STEPS: ConfirmableStep[] = ["columns", "accounts", "classification"];
+export type ConfirmableStep = "columns" | "accounts";
+export const CONFIRMABLE_STEPS: ConfirmableStep[] = ["columns", "accounts"];
 
 export type StepConfirmation = { step: ConfirmableStep; basis: string[]; confirmed_by: string; confirmed_at: string };
 
@@ -177,27 +177,6 @@ export async function loadAccountMap(db: SupabaseClient, clientId: string): Prom
   const map: AccountMap = {};
   for (const r of data ?? []) map[r.account] = r.component ? { lineItem: r.statement_line, component: r.component } : { lineItem: r.statement_line };
   return map;
-}
-
-export async function saveClassifications(db: SupabaseClient, engagementId: string, classifications: Classifications, reasoning: Record<string, string> = {}) {
-  const rows = Object.entries(classifications).map(([lineId, c]) => ({
-    engagement_id: engagementId,
-    line_id: lineId,
-    category: c.category,
-    source: (c.aiSuggested ? "ai" : "manual") as Source,
-    reasoning: reasoning[lineId] ?? null,
-  }));
-  if (!rows.length) return;
-  const { error } = await db.from("classifications").upsert(rows);
-  fail(error);
-}
-
-export async function loadClassifications(db: SupabaseClient, engagementId: string): Promise<Classifications> {
-  const { data, error } = await db.from("classifications").select("line_id, category, source").eq("engagement_id", engagementId);
-  fail(error);
-  const out: Classifications = {};
-  for (const r of data ?? []) out[r.line_id] = { category: r.category as LineCategory | "deferred", ...(r.source === "ai" ? { aiSuggested: true } : {}) };
-  return out;
 }
 
 export type EngagementRow = {

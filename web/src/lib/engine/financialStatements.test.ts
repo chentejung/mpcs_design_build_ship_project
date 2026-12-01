@@ -75,7 +75,7 @@ describe("the presented statements of a run", () => {
 
     expect(result.outcome).toBe("stopped");
     expect(fs.status).toBe("draft");
-    expect(fs.basis).toMatch(/stopped on 7 difference\(s\).*unresolved differences/);
+    expect(fs.basis).toMatch(/stopped on 3 difference\(s\).*unresolved differences/);
     expect(rowOf(fs, SOFP, "Total assets").currentYear).toBe(rowOf(fs, SOFP, "Total equity and liabilities").currentYear);
     expect(rowOf(fs, PL, "Revenue").currentYear).toBeGreaterThan(0);
   });

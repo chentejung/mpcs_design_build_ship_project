@@ -9,7 +9,7 @@ import { Findings } from "./findings";
 import { groupByEntry } from "./ledger";
 import { accountMapProblems, cycleProblems, loadFiles, settingsProblems } from "./load";
 import { round2, sum } from "./money";
-import { classifyLines, examineRevenueCycle, type CycleOutput } from "./revenueCycle";
+import { examineRevenueCycle, type CycleOutput } from "./revenueCycle";
 import { compareStatements, rebuildStatements } from "./statementsComparison";
 import type {
   CoverageEntry,
@@ -44,19 +44,6 @@ export async function examineEngagement(input: EngagementInput): Promise<RunResu
   const mapping = accountMapProblems(data.tb, prior, accountMap);
   if (mapping.length) return { outcome: "refused", problems: mapping };
   const sets = accountSets(accountMap, data.tb);
-  const { unplaced } = deep ? classifyLines(data.journals, sets, classifications) : { unplaced: [] };
-  const open = unplaced.filter((l) => !classifications[l.id]);
-  if (open.length) {
-    return {
-      outcome: "refused",
-      problems: open.map((l) => ({
-        slot: "journals",
-        file: l.file,
-        code: "unclassified-line",
-        message: `Journal line ${l.id} (${l.date}, ${l.description}) has no confirmed classification; confirm a category or defer it.`,
-      })),
-    };
-  }
 
   // -------------------------------------------------------------------------
   // Checks

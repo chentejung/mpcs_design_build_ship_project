@@ -1,5 +1,5 @@
 // Checks and reads an engagement's files; every problem is named, never thrown.
-import { lineByName, TRADE_RECEIVABLES } from "./catalogue";
+import { CYCLES, lineByName, TRADE_RECEIVABLES } from "./catalogue";
 import { readJournalLines, readListing, readProvisionMatrix, readRollforward, readTrialBalance, type JournalLine, type ListingRow, type TbRow } from "./ledger";
 import { monthsOf } from "./money";
 import type { ScheduleFile } from "./revenueCycle";
@@ -12,7 +12,8 @@ export type Loaded = {
   tb: TbRow[];
   tbFile: string;
   journals: JournalLine[];
-  listing: { file: string; rows: ListingRow[] };
+  /** Null when the revenue cycle is not chosen (its files are not read). */
+  listing: { file: string; rows: ListingRow[] } | null;
   arSchedule: ScheduleFile | null;
   revenueSchedule: ScheduleFile | null;
   matrix: { file: string; matrix: ReturnType<typeof readProvisionMatrix>["matrix"]; assessed: ReturnType<typeof readProvisionMatrix>["assessed"] } | null;
@@ -89,10 +90,22 @@ const asList = (files: EngagementFiles, slot: SlotId): UploadedFile[] => {
   return v == null ? [] : Array.isArray(v) ? v : [v];
 };
 
-/** Reads every file a run needs, or names every problem. */
-export async function loadFiles(files: EngagementFiles, columnMaps: ColumnMaps, settings: EngagementSettings): Promise<{ loaded: Loaded; problems: [] } | { loaded: null; problems: Problem[] }> {
+/**
+ * Reads every file a run needs, or names every problem. A cycle's own files (SlotTemplate.cycle) are
+ * required, checked and read only when the cycle is chosen; absent `chosen` means every cycle.
+ */
+export async function loadFiles(
+  files: EngagementFiles,
+  columnMaps: ColumnMaps,
+  settings: EngagementSettings,
+  chosen?: Set<string>,
+): Promise<{ loaded: Loaded; problems: [] } | { loaded: null; problems: Problem[] }> {
   const problems: Problem[] = [];
-  for (const slot of RUN_SLOTS) {
+  const read = (slot: SlotId) => {
+    const cycle = SLOT_TEMPLATES[slot].cycle;
+    return !cycle || !chosen || chosen.has(cycle);
+  };
+  for (const slot of RUN_SLOTS.filter(read)) {
     const list = asList(files, slot);
     if (!list.length) {
       if (SLOT_TEMPLATES[slot].required) problems.push({ slot, code: "missing-file", message: `${SLOT_TEMPLATES[slot].label} is missing: ${SLOT_TEMPLATES[slot].description}.` });
@@ -115,10 +128,11 @@ export async function loadFiles(files: EngagementFiles, columnMaps: ColumnMaps, 
       tb: readTrialBalance("currentTb", files.currentTb!, map("currentTb")),
       tbFile: files.currentTb!.name,
       journals: files.journals!.flatMap((f) => readJournalLines("journals", f, map("journals"))),
-      listing: { file: files.agedListing!.name, rows: readListing(files.agedListing!, map("agedListing")) },
-      arSchedule: schedule("arSchedule", ["Rollforward", "Allowance rollforward"]),
-      revenueSchedule: schedule("revenueSchedule", ["Rollforward"]),
-      matrix: files.provisionMatrix ? { file: files.provisionMatrix.name, ...readProvisionMatrix(files.provisionMatrix, map("provisionMatrix")) } : null,
+      listing: read("agedListing") ? { file: files.agedListing!.name, rows: readListing(files.agedListing!, map("agedListing")) } : null,
+      arSchedule: read("arSchedule") ? schedule("arSchedule", ["Rollforward", "Allowance rollforward"]) : null,
+      revenueSchedule: read("revenueSchedule") ? schedule("revenueSchedule", ["Rollforward"]) : null,
+      matrix:
+        read("provisionMatrix") && files.provisionMatrix ? { file: files.provisionMatrix.name, ...readProvisionMatrix(files.provisionMatrix, map("provisionMatrix")) } : null,
       statements: statements.statements!,
     },
     problems: [],
@@ -160,5 +174,15 @@ export function settingsProblems(s: EngagementSettings): Problem[] {
   if (!(s.clearlyTrivial > 0)) out.push("Clearly trivial must be a positive number.");
   if (s.clearlyTrivial >= s.performanceMateriality) out.push("Clearly trivial must be below performance materiality.");
   if (!(s.fluctuationPercent >= 0) || !(s.fluctuationAmount >= 0)) out.push("Fluctuation thresholds must be zero or more.");
+  // A group only changes the statement titles ("Consolidated …"): the client provides a consolidated TB.
+  if (s.group != null && typeof s.group !== "boolean") out.push("Group must be true or false.");
   return out.map((message) => ({ code: "settings", message }));
+}
+
+/** The cycles chosen for a run must be cycles of the template. */
+export function cycleProblems(cycles: string[] | undefined): Problem[] {
+  if (cycles == null) return [];
+  if (!Array.isArray(cycles)) return [{ code: "settings", message: "The chosen cycles must be a list of cycle names." }];
+  const known = new Set(CYCLES.map((c) => c.name));
+  return cycles.filter((c) => !known.has(c)).map((c) => ({ code: "settings", message: `"${c}" is not a cycle of the statements template (${CYCLES.map((x) => x.name).join(", ")}).` }));
 }

@@ -41,7 +41,7 @@ describe("grouping a run's results by cycle", () => {
     const { cycles } = groupByCycle(result);
     const lineItemsWithDifferences = (name: string) => cycles.find((c) => c.cycle.name === name)!.differences.map((d) => d.lineItem);
 
-    expect(lineItemsWithDifferences("Purchases and payables cycle")).toContain("Trade and other payables");
+    expect(lineItemsWithDifferences("Purchases and payables cycle")).toContain("Accrued expenses");
     expect(lineItemsWithDifferences("Overheads cycle")).toContain("Administrative expenses");
   });
 

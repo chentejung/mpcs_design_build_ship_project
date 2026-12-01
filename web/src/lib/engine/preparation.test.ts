@@ -103,9 +103,9 @@ describe("suggestAccountMapping", () => {
   it("carries last year's confirmed mapping forward first", async () => {
     const f = await fixture("clean");
 
-    const { suggestions } = suggestAccountMapping(f.files.currentTb!, { carriedForward: { "2900": { lineItem: "Cash and cash equivalents" } } });
+    const { suggestions } = suggestAccountMapping(f.files.currentTb!, { carriedForward: { "2900": { lineItem: "Cash on hand" } } });
 
-    expect(suggestions.find((s) => s.account === "2900")).toMatchObject({ lineItem: "Cash and cash equivalents", rule: "carried-forward" });
+    expect(suggestions.find((s) => s.account === "2900")).toMatchObject({ lineItem: "Cash on hand", rule: "carried-forward" });
   });
 
   it("carries a mapping saved under a line's earlier name forward under its current name", async () => {
@@ -114,6 +114,67 @@ describe("suggestAccountMapping", () => {
     const { suggestions } = suggestAccountMapping(f.files.currentTb!, { carriedForward: { "6100": { lineItem: "Impairment losses on trade receivables" } } });
 
     expect(suggestions.find((s) => s.account === "6100")).toMatchObject({ lineItem: "Impairment loss on trade receivables", rule: "carried-forward" });
+  });
+
+  it("carries a mapping to a face caption of the FY2026 v1 template to the note line the account's name points to within it", async () => {
+    const f = await fixture("clean");
+    const carriedForward = {
+      "1300": { lineItem: "Prepayments and other receivables" },
+      "1310": { lineItem: "Prepayments and other receivables" },
+      "2000": { lineItem: "Trade and other payables" },
+      "2100": { lineItem: "Trade and other payables" },
+      "2200": { lineItem: "Trade and other payables" },
+      "2900": { lineItem: "Trade and other payables" },
+      "1010": { lineItem: "Cash and cash equivalents" },
+      "1520": { lineItem: "Property, plant and equipment" },
+      "2300": { lineItem: "Loans and borrowings (current)" },
+      "7110": { lineItem: "Finance costs" },
+      "8100": { lineItem: "Income tax expense" },
+    };
+
+    const { suggestions } = suggestAccountMapping(f.files.currentTb!, { carriedForward });
+
+    expect(Object.fromEntries(suggestions.filter((s) => s.account in carriedForward).map((s) => [s.account, [s.lineItem, s.rule]]))).toEqual({
+      "1300": ["Prepayments", "carried-forward"],
+      "1310": ["Other receivables", "carried-forward"],
+      "2000": ["Trade payables", "carried-forward"],
+      "2100": ["Accrued expenses", "carried-forward"],
+      "2200": ["Other taxation and social security", "carried-forward"],
+      // No name rule places a suspense account: it stays on the line that took the earlier name over.
+      "2900": ["Trade payables", "carried-forward"],
+      "1010": ["Cash on hand", "carried-forward"],
+      "1520": ["Motor vehicles", "carried-forward"],
+      "2300": ["Bank loans (current)", "carried-forward"],
+      "7110": ["Interest on lease liabilities", "carried-forward"],
+      "8100": ["Deferred tax expense", "carried-forward"],
+    });
+  });
+
+  it("places accounts by name on the note lines the illustrative notes disclose", async () => {
+    const f = await fixture("clean");
+    const names = ["Freehold land and buildings", "Office furniture and fittings", "Bank overdraft", "Call deposits", "Cash in hand", "VAT payable", "Accrued expenses", "Accounts payable", "Sundry creditors"];
+    const tb = editWorkbook(f.files.currentTb!, (wb) => {
+      const ws = wb.Sheets["Trial balance"];
+      names.forEach((name, i) => {
+        ws[`A${i + 2}`] = { t: "s", v: `90${i}` };
+        ws[`B${i + 2}`] = { t: "s", v: name };
+        ws[`C${i + 2}`] = { t: "s", v: "" };
+      });
+    });
+
+    const { suggestions } = suggestAccountMapping(tb);
+
+    expect(names.map((n) => suggestions.find((s) => s.name === n)?.lineItem)).toEqual([
+      "Land and buildings",
+      "Fixtures and fittings",
+      "Bank overdrafts",
+      "Bank balances",
+      "Cash on hand",
+      "Other taxation and social security",
+      "Accrued expenses",
+      "Trade payables",
+      "Other payables",
+    ]);
   });
 });
 

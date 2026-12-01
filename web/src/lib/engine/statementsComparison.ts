@@ -6,8 +6,10 @@
 //   (d) comparatives: each comparative equals last year's audited figure.
 // Presented rows are matched to the template's captions by caption, then by section where a caption
 // appears more than once (Loans and borrowings under non-current and current liabilities), then by
-// order; the statement of changes in equity also by column.
-import { CROSS_STATEMENT, LAYOUT, PL, SOCE, STATEMENT_NAMES, STATEMENTS_TEMPLATE, type Caption, type RebuildContext } from "./catalogue";
+// order; the statement of changes in equity also by column. A caption the template now presents as
+// one (Trade and other receivables) is still read from older statements that present its former
+// captions separately, as their sum.
+import { auditedFigure, CROSS_STATEMENT, LAYOUT, PL, SOCE, STATEMENT_NAMES, STATEMENTS_TEMPLATE, type Caption, type RebuildContext } from "./catalogue";
 import { round2, roundToUnit, sum } from "./money";
 import { normCaption, type PresentedRow, type PresentedStatements } from "./statementsReader";
 import type { SourceRef, StatementDifference, StatementFigures, StatementName, StatementRow, StatementsComparison } from "./types";
@@ -20,9 +22,12 @@ export function rebuildStatements(ctx: RebuildContext, unit: number | null): Sta
   return figuresBy((c) => ("rebuild" in c ? (unit == null ? round2(c.rebuild(ctx)) : roundToUnit(c.rebuild(ctx), unit)) : 0));
 }
 
-/** Last year's audited figures as this year's comparatives should show them, in the presentation unit. */
-function expectedComparatives(audited: StatementFigures, unit: number): StatementFigures {
-  return figuresBy((c, statement) => roundToUnit(audited[statement]?.[c.key] ?? 0, unit));
+/**
+ * Last year's audited figures as this year's comparatives should show them, in the presentation unit
+ * (figures recorded under a caption's earlier keys included; totals cast from the rounded lines).
+ */
+export function expectedComparatives(audited: StatementFigures, unit: number): StatementFigures {
+  return figuresBy((c, statement) => roundToUnit(auditedFigure(audited, statement, c), unit));
 }
 
 function figuresBy(lineValue: (c: Caption, statement: StatementName) => number): StatementFigures {
@@ -60,6 +65,16 @@ export function matchPresented(presented: PresentedStatements, statement: Statem
       const remaining = twins.slice(twins.indexOf(c)).length;
       row = candidates[candidates.length - remaining];
     }
+    if (!row && c.formerly) {
+      // An older layout presenting the caption's former captions separately: read as their sum.
+      const former = new Set(c.formerly.map(normCaption));
+      const parts = rows.filter((r) => !used.has(r) && former.has(normCaption(r.caption)) && (r.column ?? null) === (c.column ?? null));
+      if (parts.length) {
+        const add = (which: "current" | "comparative") => (parts.every((r) => r[which] == null) ? null : sum(parts.map((r) => r[which] ?? 0)));
+        parts.forEach((r) => used.add(r));
+        row = { caption: c.caption, section: parts[0].section, column: c.column ?? null, current: add("current"), comparative: add("comparative") };
+      }
+    }
     if (row) {
       matched.set(c.key, row);
       used.add(row);
@@ -73,7 +88,11 @@ export function presentedFigures(presented: PresentedStatements, which: "current
   const out = Object.fromEntries(STATEMENT_NAMES.map((s) => [s, {}])) as StatementFigures;
   for (const statement of STATEMENT_NAMES) {
     const { matched } = matchPresented(presented, statement);
-    for (const c of LAYOUT[statement]) out[statement][c.key] = (matched.get(c.key)?.[which] ?? 0) * unit;
+    for (const c of LAYOUT[statement]) {
+      const row = matched.get(c.key);
+      if (c.legacy && !row) continue;
+      out[statement][c.key] = (row?.[which] ?? 0) * unit;
+    }
   }
   return out;
 }
@@ -106,6 +125,8 @@ export function compareStatements(input: {
 
     for (const c of LAYOUT[statement]) {
       const row = matches[statement].matched.get(c.key);
+      // A caption of older layouts only (other comprehensive income) is examined only when presented.
+      if (c.legacy && !row) continue;
       const presentedValue = scaled(row?.current);
       const comparative = scaled(row?.comparative);
       const expected = rebuilt[statement][c.key];

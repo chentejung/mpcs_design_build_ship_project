@@ -132,7 +132,9 @@ describe("examineEngagement: what the run publishes", () => {
     const result = await run(await fixture("clean"));
 
     expect(result.coverage.filter((c) => c.depth === "deep").map((c) => c.lineItem).sort()).toEqual(["Impairment loss on trade receivables", "Revenue", "Trade receivables"]);
-    expect(result.coverage.filter((c) => c.depth !== "deep").every((c) => c.depth === "shallow")).toBe(true);
+    // Note lines no account maps to (e.g. Land and buildings for this chart) are not examined.
+    expect(result.coverage.filter((c) => c.depth === "not examined").map((c) => c.lineItem)).toEqual(["Land and buildings", "Fixtures and fittings", "Bank overdrafts"]);
+    expect(result.coverage.filter((c) => c.depth !== "deep" && c.depth !== "not examined").every((c) => c.depth === "shallow")).toBe(true);
     expect(result.coverage.filter((c) => c.cycle === "Revenue cycle").map((c) => c.depth)).toEqual(["deep", "deep", "deep"]);
     expect(new Set(result.coverage.map((c) => c.cycle))).toEqual(new Set(CYCLES.map((c) => c.name)));
     expect(result.leadSchedules.find((l) => l.lineItem === "Trade receivables")!.accounts.map((a) => [a.account, a.component, a.priorYear])).toEqual([
@@ -151,6 +153,9 @@ describe("examineEngagement: what the run publishes", () => {
     expect(Object.values(closing.balances).reduce((s, v) => s + v, 0)).toBeCloseTo(0, 2);
     expect(closing.statements["Statement of profit or loss"].Revenue).toBe(353980);
     expect(closing.statements["Statement of financial position"]["Cash and cash equivalents"]).toBe(closing.balances["1000"] + closing.balances["1010"]);
+    expect(closing.statements["Statement of financial position"]["Trade and other receivables"]).toBe(
+      Math.round(closing.balances["1100"] + closing.balances["1150"] + closing.balances["1300"] + closing.balances["1310"]),
+    );
     expect(Math.round(-closing.balances["3100"])).toBe(closing.statements["Statement of financial position"]["Retained earnings"]);
   });
 
@@ -207,16 +212,16 @@ describe("examineEngagement: the stop rule is exact", () => {
 
     expect(result.outcome).toBe("statements-examined");
     expect(result.differences).toEqual([]);
-    expect(result.fluctuations.find((x) => x.lineItem === "Cash and cash equivalents")).toMatchObject({ priorYear: 64190, currentYear: 72307, needsExplanation: true });
+    expect(result.fluctuations.find((x) => x.lineItem === "Bank balances")).toMatchObject({ priorYear: 63690, currentYear: 71807, needsExplanation: true });
     expect(result.fluctuations.filter((x) => x.change !== 0).every((x) => x.needsExplanation)).toBe(true);
   });
 
   it("needs an explanation only for a fluctuation exceeding both the percentage and the amount threshold", async () => {
     const f = await fixture("clean");
     const cash = async (fluctuationPercent: number, fluctuationAmount: number) =>
-      (await run(f, { settings: { ...f.settings, fluctuationPercent, fluctuationAmount } })).fluctuations.find((x) => x.lineItem === "Cash and cash equivalents")!;
+      (await run(f, { settings: { ...f.settings, fluctuationPercent, fluctuationAmount } })).fluctuations.find((x) => x.lineItem === "Bank balances")!;
 
-    // Cash rose from 64,190 to 72,307: by 12.65% and by 8,117.
+    // Bank balances rose from 63,690 to 71,807: by 12.74% and by 8,117.
     expect((await cash(10, 5000)).needsExplanation).toBe(true);
     expect((await cash(15, 5000)).needsExplanation).toBe(false);
     expect((await cash(10, 10000)).needsExplanation).toBe(false);
@@ -261,19 +266,22 @@ describe("examineEngagement: thresholds only rank judgement flags", () => {
 describe("examineEngagement: the shallow checks", () => {
   it("rebuilds every line outside the revenue cycle from opening balances and the full-year journals, and each agrees for the clean client", async () => {
     const result = await run(await fixture("clean"));
-    const shallow = STATEMENT_LINES.filter((l) => l.cycle !== "Revenue cycle").map((l) => l.name);
+    const mapped = new Set(Object.values(result.coverage).filter((c) => c.depth !== "not examined").map((c) => c.lineItem));
+    const shallow = STATEMENT_LINES.filter((l) => l.cycle !== "Revenue cycle" && mapped.has(l.name)).map((l) => l.name);
 
     expect(result.shallowChecks.map((s) => s.lineItem)).toEqual(shallow);
     expect(result.shallowChecks.filter((s) => s.difference !== 0)).toEqual([]);
-    // The journal export holds every account's postings for the year: every line moved.
-    expect(result.shallowChecks.filter((s) => s.movements === 0).map((s) => s.lineItem)).toEqual([]);
+    // The journal export holds every account's postings for the year: every note line moved on balance
+    // but the rent deposit (other receivables) and the suspense account (other payables), untouched
+    // all year, and petty cash (cash on hand), topped up by exactly what was spent each month.
+    expect(result.shallowChecks.filter((s) => s.movements === 0).map((s) => s.lineItem)).toEqual(["Other receivables", "Cash on hand", "Other payables"]);
   });
 
   it("stops the messy client on the ledger posting missing from its journal export, on both lines it hit", async () => {
     const result = await run(await fixture("messy"));
 
     expect(result.shallowChecks.filter((s) => s.difference !== 0).map((s) => [s.lineItem, s.difference])).toEqual([
-      ["Trade and other payables", -1850],
+      ["Accrued expenses", -1850],
       ["Administrative expenses", 1850],
     ]);
   });

@@ -1,12 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  accountTargets as engineTargets,
   checkFile,
   listUnclassifiedLines,
+  mappingOfTarget,
   matchColumns,
   RUN_SLOTS,
   SLOT_TEMPLATES,
-  statementLines,
   suggestAccountMapping,
+  targetOfMapping,
   type AccountMapping,
   type ColumnMaps,
   type Problem,
@@ -83,20 +85,17 @@ export function stepStatus(o: { unlocked: boolean; resolved: boolean; confirmati
 /** Whether a slot must have a file: every examined slot, the prior-year ones only while there is no completed prior engagement. */
 export const isRequired = (t: SlotTemplate, opening: OpeningState) => !t.reference && (t.required || (!!t.firstYearOnly && opening !== "completed-engagement"));
 
-/** Account-mapping targets: statement lines, with trade receivables split into its two components. */
+/** Account-mapping targets: the note lines of the statements template (the engine's catalogue). */
 export function accountTargets(): string[] {
-  return statementLines().flatMap((l) => (l.name === "Trade receivables" ? ["Trade receivables (gross)", "Trade receivables (loss allowance)"] : [l.name]));
+  return engineTargets().map((t) => t.target);
 }
 
 export function targetOf(m: AccountMapping): string {
-  if (m.lineItem === "Trade receivables") return m.component === "loss-allowance" ? "Trade receivables (loss allowance)" : "Trade receivables (gross)";
-  return m.lineItem;
+  return targetOfMapping(m) ?? m.lineItem;
 }
 
 export function mappingOf(target: string): AccountMapping {
-  if (target === "Trade receivables (gross)") return { lineItem: "Trade receivables", component: "gross" };
-  if (target === "Trade receivables (loss allowance)") return { lineItem: "Trade receivables", component: "loss-allowance" };
-  return { lineItem: target };
+  return mappingOfTarget(target) ?? { lineItem: target };
 }
 
 /**

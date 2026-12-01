@@ -5,7 +5,7 @@
 // non-controlling interests, no associates. Captions are the standard IAS 1 / IAS 7 ones.
 import type { CashFlows } from "./cashFlows";
 import { round2 } from "./money";
-import type { StatementName } from "./types";
+import type { AccountMapping, StatementName } from "./types";
 
 /** The template a run examines against: firm-configured and versioned, never uploaded per engagement. */
 export const STATEMENTS_TEMPLATE = {
@@ -364,3 +364,62 @@ export const CROSS_STATEMENT: { name: string; a: [StatementName, string]; b: [St
   { name: "Closing cash", a: [SOFP, CASH], b: [SCF, "Cash and cash equivalents at 31 December"] },
   { name: "Total equity", a: [SOFP, "Total equity"], b: [SOCE, SOCE_CLOSING] },
 ];
+
+// ---------------------------------------------------------------------------
+// Account-mapping targets (note lines) and statement titles
+// ---------------------------------------------------------------------------
+
+/**
+ * One choice an account can map to: a note line as the disclosure notes present it (e.g. "Loss
+ * allowance" under "Trade and other receivables"), grouped under its face caption.
+ */
+export type AccountTarget = {
+  /** What the auditor picks and the mapping table shows, unique, e.g. "Trade receivables – loss allowance". */
+  target: string;
+  /** The face caption (and disclosure note) it is presented in, e.g. "Trade and other receivables": the group heading. */
+  note: string;
+  statement: StatementName;
+  /** Section on the statement of financial position, or null. */
+  section: string | null;
+  cycle: string;
+  mapping: AccountMapping;
+};
+
+/** Every account-mapping target, in presentation order. */
+export function accountTargets(): AccountTarget[] {
+  return STATEMENT_LINES.flatMap((l): AccountTarget[] => {
+    const base = { note: l.caption, statement: l.statement, section: l.section, cycle: l.cycle };
+    if (l.name !== TRADE_RECEIVABLES) return [{ ...base, target: l.name, mapping: { lineItem: l.name } }];
+    return [
+      { ...base, target: "Trade receivables (gross)", mapping: { lineItem: l.name, component: "gross" } },
+      { ...base, target: "Trade receivables (loss allowance)", mapping: { lineItem: l.name, component: "loss-allowance" } },
+    ];
+  });
+}
+
+/** The target an account mapping corresponds to (earlier line names included), or null. */
+export function targetOfMapping(m: AccountMapping): string | null {
+  const l = lineByName(m.lineItem);
+  if (!l) return null;
+  const t = accountTargets().find((t) => t.mapping.lineItem === l.name && (t.mapping.component ?? null) === (l.name === TRADE_RECEIVABLES ? (m.component ?? "gross") : null));
+  return t?.target ?? null;
+}
+
+/** The account mapping a target stands for, or null for an unknown target. */
+export function mappingOfTarget(target: string): AccountMapping | null {
+  return accountTargets().find((t) => t.target === target)?.mapping ?? null;
+}
+
+const LONG_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+/**
+ * A statement's full title for a year-end, e.g. "Statement of profit or loss for the year ended
+ * 31 December 2026"; a group's reads "Consolidated statement of …".
+ */
+export function statementTitle(statement: StatementName, opts: { yearEnd: string; group?: boolean }): string {
+  const date = LONG_DATE.format(new Date(`${opts.yearEnd}T00:00:00Z`));
+  const base = STATEMENT_TITLES[statement];
+  const when = statement === SOFP ? `as at ${date}` : `for the year ended ${date}`;
+  const name = opts.group ? `Consolidated ${base.charAt(0).toLowerCase()}${base.slice(1)}` : base;
+  return `${name} ${when}`;
+}

@@ -41,6 +41,7 @@ export async function openEngagementAction(_: ActionState, form: FormData): Prom
       clearly_trivial: Number(form.get("clearly_trivial")),
       fluctuation_percent: Number(form.get("fluctuation_percent")),
       fluctuation_amount: Number(form.get("fluctuation_amount")),
+      is_group: form.get("is_group") === "on",
     };
     const { error } = await supabase.rpc("open_engagement", {
       p_client_id: String(form.get("client_id")),

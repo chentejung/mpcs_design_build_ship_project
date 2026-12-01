@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { buttonClass, doneButtonClass, inputClass, Notice, secondaryButtonClass } from "@/app/components/ui";
 import type { PrepState } from "./prep-actions";
+import { noteComposition, type TargetGroup } from "@/lib/platform/notes";
 
 export type MappingRow = {
   id: string;
@@ -48,6 +49,8 @@ export function MappingTable({
   confirmed = false,
   requireAll = true,
   confirmLabel = "Confirm",
+  optionGroups,
+  composition,
 }: {
   engagementId: string;
   kind: "columns" | "accounts" | "classifications";
@@ -62,6 +65,10 @@ export function MappingTable({
   /** False when rows may stay unmapped (extra columns the examination doesn't read). */
   requireAll?: boolean;
   confirmLabel?: string;
+  /** Options shown under headings (an optgroup each), e.g. the note lines under their face caption. */
+  optionGroups?: { label: string; options: string[] }[];
+  /** Account mapping: show which accounts each note line is made of, as the rows stand (row id = account). */
+  composition?: { groups: TargetGroup[]; names: Record<string, string> };
 }) {
   const [rows, setRows] = useState<Row[]>(initial.map((r) => ({ ...r, saveAs: r.source === "synonym" || r.source === "rule" ? "rule" : r.source === "ai" ? "ai" : undefined })));
   const [state, setState] = useState<PrepState>(null);
@@ -127,7 +134,7 @@ export function MappingTable({
                 <td className="py-2 pr-3 pl-2 align-top">
                   <div className="font-medium">{r.label}</div>
                   {r.detail && <div className="text-xs text-slate-600">{r.detail}</div>}
-                  {r.reasoning && <div className="mt-1 text-xs text-blue-800">AI: {r.reasoning}</div>}
+                  {r.reasoning && <div className="mt-1 text-xs text-navy-700">AI: {r.reasoning}</div>}
                   {r.note && r.source === "rule" && (
                     <div className="mt-1 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-950">
                       <span aria-hidden>⚠ </span>Suggested by rule: {r.note}
@@ -137,11 +144,33 @@ export function MappingTable({
                 <td className="w-80 py-2 pr-3 align-top">
                   <select aria-label={`Map ${r.label}`} className={`${inputClass} w-full`} value={r.value ?? ""} disabled={!editable} onChange={(e) => choose(r.id, e.target.value)}>
                     <option value="">{requireAll ? "— choose —" : "— not used —"}</option>
-                    {r.options.map((o) => (
-                      <option key={o} value={o}>
-                        {optionLabels[o] ?? o}
-                      </option>
-                    ))}
+                    {optionGroups
+                      ? [
+                          ...optionGroups
+                            .map((g) => ({ ...g, options: g.options.filter((o) => r.options.includes(o)) }))
+                            .filter((g) => g.options.length)
+                            .map((g) => (
+                              <optgroup key={g.label} label={g.label}>
+                                {g.options.map((o) => (
+                                  <option key={o} value={o}>
+                                    {optionLabels[o] ?? o}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )),
+                          ...r.options
+                            .filter((o) => !optionGroups.some((g) => g.options.includes(o)))
+                            .map((o) => (
+                              <option key={o} value={o}>
+                                {optionLabels[o] ?? o}
+                              </option>
+                            )),
+                        ]
+                      : r.options.map((o) => (
+                          <option key={o} value={o}>
+                            {optionLabels[o] ?? o}
+                          </option>
+                        ))}
                   </select>
                 </td>
                 <td className="w-32 py-2 align-top text-xs text-slate-700">{r.source ? sourceLabel[r.source] : requireAll ? "Not mapped" : "Not used"}</td>
@@ -172,6 +201,46 @@ export function MappingTable({
         </div>
       )}
       {aiMessage && <Notice kind="info">{aiMessage}</Notice>}
+      {composition && <NoteCompositionView rows={rows} composition={composition} />}
     </div>
+  );
+}
+
+/** "Classified under each note line": the accounts each note line is made of, as the table stands. */
+function NoteCompositionView({ rows, composition }: { rows: Row[]; composition: { groups: TargetGroup[]; names: Record<string, string> } }) {
+  const { notes, unmapped } = noteComposition(
+    rows.map((r) => ({ account: r.id, name: composition.names[r.id] ?? "", target: r.value })),
+    composition.groups,
+  );
+  return (
+    <section aria-labelledby="note-composition" className="mt-6 border-t border-slate-200 pt-4">
+      <h3 id="note-composition" className="text-base font-semibold text-navy-950">
+        Classified under each note line
+      </h3>
+      <p className="mt-0.5 text-sm text-slate-700">How the statements will present these accounts: each face caption and note line with the accounts mapped to it. Check the composition before you confirm.</p>
+      {unmapped.length > 0 && (
+        <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          <span aria-hidden="true">⚠ </span>Not yet classified: {unmapped.map((a) => `${a.account} ${a.name}`.trim()).join(", ")}.
+        </p>
+      )}
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        {notes.map((n) => (
+          <div key={`${n.statement}|${n.note}`} className="rounded-md border border-slate-200 bg-white">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5">
+              <span className="text-sm font-semibold text-navy-950">{n.note}</span>
+              <span className="text-xs text-slate-600">{n.statement}</span>
+            </div>
+            <dl className="divide-y divide-slate-100 px-3 text-sm">
+              {n.lines.map((l) => (
+                <div key={l.target} className="py-1.5">
+                  <dt className="font-medium text-slate-900">{l.target}</dt>
+                  <dd className="text-slate-700">{l.accounts.map((a) => `${a.account} ${a.name}`.trim()).join(" · ")}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

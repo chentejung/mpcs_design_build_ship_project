@@ -69,6 +69,13 @@ export function OpenEngagementForm({ clients, people }: { clients: { id: string;
       <LabeledInput label="Clearly trivial threshold" name="clearly_trivial" type="number" step="0.01" min="0" required />
       <LabeledInput label="Fluctuation threshold (%)" name="fluctuation_percent" type="number" step="0.01" defaultValue="10" required />
       <LabeledInput label="Fluctuation threshold (amount)" name="fluctuation_amount" type="number" step="0.01" required />
+      <label className="col-span-full flex items-start gap-2.5 text-sm">
+        <input type="checkbox" name="is_group" className="mt-0.5 h-4 w-4 accent-navy-800" />
+        <span>
+          <span className="font-medium">Group (consolidated financial statements)</span>
+          <span className="block text-slate-700">The client reports for its group from a consolidated trial balance. The engagement manager can change this later.</span>
+        </span>
+      </label>
       <div className="col-span-full flex items-center gap-3">
         <button className={buttonClass} disabled={pending || clients.length === 0}>
           Open engagement

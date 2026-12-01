@@ -17,7 +17,7 @@ export default async function Columns({ params }: PageProps<"/engagements/[id]/c
   if (prep.files.status !== "done")
     return (
       <>
-        <Locked what="uploading every required file" href={`/engagements/${id}/files`} label="Go to Files" />
+        <Locked what="choosing the cycles and uploading every file they need" href={`/engagements/${id}/cycle-files`} label="Go to Cycle files" />
         <StepNav id={id} slug="columns" />
       </>
     );

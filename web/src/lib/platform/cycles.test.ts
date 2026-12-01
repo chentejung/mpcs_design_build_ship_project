@@ -9,7 +9,7 @@ describe("the cycles adapter", () => {
     expect(CYCLE_LIST[0]).toEqual({ name: "Revenue cycle", deep: true, slug: "revenue-cycle" });
     expect(CYCLE_LIST.filter((c) => c.deep).map((c) => c.name)).toEqual(["Revenue cycle"]);
     expect(depthLabel(CYCLE_LIST[0])).toBe("In-depth examination");
-    expect(depthLabel(CYCLE_LIST[1])).toBe("Trial balance and fluctuation checks");
+    expect(depthLabel(CYCLE_LIST[1])).toBe("Trial balance and change analysis checks");
     expect(cycleBySlug("revenue-cycle")?.name).toBe("Revenue cycle");
     expect(cycleBySlug("nope")).toBeNull();
   });

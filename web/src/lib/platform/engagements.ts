@@ -12,6 +12,8 @@ export type EngagementSettings = {
   clearly_trivial: number;
   fluctuation_percent: number;
   fluctuation_amount: number;
+  /** A group: consolidated financial statements from a consolidated trial balance. */
+  is_group: boolean;
 };
 
 export type Engagement = EngagementSettings & {
@@ -26,7 +28,7 @@ export type Engagement = EngagementSettings & {
 };
 
 const ENGAGEMENT_COLUMNS =
-  "id, client_id, reporting_year, status, completed_at, period_start, year_end, framework, currency, presentation_unit, performance_materiality, clearly_trivial, fluctuation_percent, fluctuation_amount, client:clients(name), engagement_members(user_id, role, profile:profiles(full_name, employee_id))";
+  "id, client_id, reporting_year, status, completed_at, period_start, year_end, framework, currency, presentation_unit, performance_materiality, clearly_trivial, fluctuation_percent, fluctuation_amount, is_group, client:clients(name), engagement_members(user_id, role, profile:profiles(full_name, employee_id))";
 
 type Row = Omit<Engagement, "members" | "myRole"> & {
   engagement_members: { user_id: string; role: Role; profile: { full_name: string; employee_id: string } | null }[];

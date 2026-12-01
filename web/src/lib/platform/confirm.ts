@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPreparation, mappingOf, type Preparation } from "./preparation";
-import { confirmStep, saveAccountMap, saveColumnMaps, type ConfirmableStep } from "./workspace";
+import { confirmStep, saveAccountMap, saveColumnMaps, saveCycleChoice, type ConfirmableStep } from "./workspace";
+import { normaliseCycles } from "./cycles";
 
 export type Engagement = { id: string; client_id: string; period_start: string; year_end: string };
 
@@ -18,6 +19,7 @@ const steps: Record<ConfirmableStep, { name: string; previous: (p: Preparation) 
 export async function confirmPreparationStep(db: SupabaseClient, engagement: Engagement, step: ConfirmableStep): Promise<{ ok: string } | { error: string }> {
   const prep = await getPreparation(db, engagement);
   const s = steps[step];
+  if (step === "classification" && !prep.classification.needed) return { error: "Classification isn't needed: the revenue cycle isn't one of the chosen cycles." };
   if (!s.previous(prep)) return { error: "Finish and confirm the earlier steps first." };
   if (!prep[step].resolved) return { error: s.unresolved };
   if (step === "columns") {
@@ -31,5 +33,20 @@ export async function confirmPreparationStep(db: SupabaseClient, engagement: Eng
     await saveAccountMap(db, engagement.client_id, Object.fromEntries(rule.map((r) => [r.account, mappingOf(r.target!)])), "rule", Object.fromEntries(rule.map((r) => [r.account, r.name])));
   }
   await confirmStep(db, engagement.id, step, prep.basis);
-  return { ok: `${s.name} confirmed. Next: ${s.next}.` };
+  const next = step === "accounts" && !prep.classification.needed ? "the run (classification isn't needed for the chosen cycles)" : s.next;
+  return { ok: `${s.name} confirmed. Next: ${next}.` };
+}
+
+/**
+ * Records the cycles the auditor chose to examine, once the engagement files are in. Saving the
+ * same choice again changes nothing (so the run doesn't go stale).
+ */
+export async function chooseCycles(db: SupabaseClient, engagement: Engagement, names: string[]): Promise<{ ok: string } | { error: string }> {
+  const cycles = normaliseCycles(names);
+  if (!cycles.length || cycles.length !== new Set(names).size) return { error: names.length ? "Choose only cycles from the list." : "Choose at least one cycle to examine." };
+  const prep = await getPreparation(db, engagement);
+  if (prep.engagementFiles.status !== "done") return { error: "Upload the engagement files first." };
+  const same = prep.cycles.chosen?.length === cycles.length && prep.cycles.chosen.every((c, i) => c === cycles[i]);
+  if (!same) await saveCycleChoice(db, engagement.id, cycles);
+  return { ok: `${cycles.length === 1 ? "1 cycle" : `${cycles.length} cycles`} chosen: ${cycles.join(", ")}. Next: the cycle files.` };
 }

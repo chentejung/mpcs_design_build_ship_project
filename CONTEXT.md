@@ -155,7 +155,7 @@ One audit of one client for one reporting year, with its own engagement team, ac
 _Avoid_: Project, job, audit information, client (the client is the audited company, not the audit)
 
 **Preparation**:
-The steps before a run, each confirmed by the auditor: uploading files, column mapping, account mapping, and classifying the journal lines the rules can't place.
+The steps before a run, each confirmed by the auditor: uploading the engagement files, choosing the cycles to examine, uploading the chosen cycles' files, column mapping, account mapping, and (when the revenue cycle is chosen) classifying the journal lines the rules can't place.
 _Avoid_: Setup (setup is opening the engagement), pre-processing
 
 **Completed engagement**:
@@ -190,6 +190,14 @@ _Avoid_: Approver, supervisor
 The inputs every cycle shares: the trial balance, the journal export, the client-prepared statements and last year's audited files.
 _Avoid_: Common files, global files, shared files
 
+**Chosen cycles**:
+The cycles the auditor ticks to examine in an engagement; only their own files are asked for and only they are shown in depth in the results. A cycle not chosen still has its accounts mapped and its lines on the statements, and gets the trial balance check only.
+_Avoid_: Scope, selected areas
+
+**Group engagement**:
+An engagement whose client reports for a group (a parent and its subsidiaries) from a consolidated trial balance; set by the engagement manager, its statements are titled "Consolidated statement of …". Consolidation itself (eliminations, non-controlling interests) is still out of scope.
+_Avoid_: Consolidation (the process), multi-entity
+
 **Journal export**:
 The client's full set of journal lines for the year, for every account (not only the revenue cycle's), possibly delivered as one file per month, which together must cover every month of the reporting year exactly once; opening balances plus the export's lines must equal the trial balance for every account, and the statement of cash flows is rebuilt from it.
 _Avoid_: GL dump, journals, ledger
@@ -199,8 +207,8 @@ One examination of an engagement started by the auditor after its preparation is
 _Avoid_: Job, execution, pass, check (a check is one test within a run)
 
 **File version**:
-One upload of a file into its slot; a re-upload creates the next version and never deletes or overwrites earlier ones.
-_Avoid_: Revision, replacement, update
+One upload of a file into its slot, versioned between runs only: until a run uses the slot's latest version, a re-upload replaces it (the replaced file is removed); once a run has used it, the next upload becomes a new version and the used one is kept forever with that run. Additional resources accumulate and are never replaced.
+_Avoid_: Revision, update
 
 **Disposition**:
 The preparer's recorded conclusion on one flag or fluctuation: corrected by client, explained and not a misstatement (with note and source), or possible misstatement carried to the summary.

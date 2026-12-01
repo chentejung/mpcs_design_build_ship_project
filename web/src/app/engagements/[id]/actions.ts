@@ -28,6 +28,7 @@ export async function updateSettings(id: string, _: ActionState, form: FormData)
     clearly_trivial: Number(form.get("clearly_trivial")),
     fluctuation_percent: Number(form.get("fluctuation_percent")),
     fluctuation_amount: Number(form.get("fluctuation_amount")),
+    is_group: form.get("is_group") === "on",
   };
   const { data, error } = await supabase.from("engagements").update(patch).eq("id", id).select("id");
   const r = refused(error, "change the settings");

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Page } from "@/app/components/AppHeader";
-import { Badge, linkClass } from "@/app/components/ui";
+import { Badge, linkClass, longDate } from "@/app/components/ui";
 import { loadEngagement, loadPreparation, loadRuns, loadSteps } from "./context";
 import { StepBar } from "./StepBar";
 
@@ -19,7 +19,8 @@ export default async function EngagementLayout({ children, params }: LayoutProps
             {engagement.client.name} · FY{engagement.reporting_year}
           </h1>
           {engagement.status === "completed" ? <Badge tone="green">Completed · read-only</Badge> : <Badge tone="blue">Open</Badge>}
-          <span className="text-sm text-slate-700">Year ended {engagement.year_end}</span>
+          {engagement.is_group && <Badge tone="slate">Group</Badge>}
+          <span className="text-sm text-slate-700">Year ended {longDate(engagement.year_end)}</span>
           {prep.opening === "pending" && <Badge tone="amber">Opening balances pending</Badge>}
         </div>
         {/* Views, not steps: always reachable, whatever the preparation's state. */}

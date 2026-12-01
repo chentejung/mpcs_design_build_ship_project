@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { saveAccountMap, saveClassifications, saveColumnMaps, uploadFiles, type ConfirmableStep } from "@/lib/platform/workspace";
 import { getPreparation, mappingOf } from "@/lib/platform/preparation";
-import { confirmPreparationStep } from "@/lib/platform/confirm";
+import { chooseCycles, confirmPreparationStep } from "@/lib/platform/confirm";
 import { uploadProblem } from "@/lib/platform/uploads";
 import { startRun } from "@/lib/platform/startRun";
 import { SLOT_TEMPLATES, type AccountMap, type Classifications, type LineCategory, type SlotId } from "@/lib/engine";
@@ -46,14 +46,33 @@ export async function uploadAction(engagementId: string, slot: SlotId, _: PrepSt
     const files = form.getAll("files").filter((f): f is File => f instanceof File && f.name !== "");
     const problem = uploadProblem(template, files);
     if (problem) return { error: problem };
-    const version = await uploadFiles(
+    const stored = await uploadFiles(
       supabase,
       engagementId,
       slot,
       await Promise.all(files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) }))),
     );
     done(engagementId);
-    return { ok: template.reference ? `Uploaded ${files.length} file${files.length === 1 ? "" : "s"}.` : `Uploaded as version ${version}.` };
+    if (template.reference) return { ok: `Uploaded ${files.length} file${files.length === 1 ? "" : "s"}.` };
+    return {
+      ok: stored.replaced
+        ? `Replaced version ${stored.version}: no run had used it yet. Confirmed steps based on it need confirming again.`
+        : stored.version > 1
+          ? `Uploaded as version ${stored.version}. The earlier version stays with the run that used it.`
+          : "Uploaded as version 1.",
+    };
+  } catch (e) {
+    return { error: message(e) };
+  }
+}
+
+/** Records the cycles the auditor ticked. */
+export async function chooseCyclesAction(engagementId: string, cycles: string[]): Promise<PrepState> {
+  try {
+    const supabase = await signedIn();
+    const result = await chooseCycles(supabase, await engagementOf(supabase, engagementId), cycles);
+    done(engagementId);
+    return result;
   } catch (e) {
     return { error: message(e) };
   }

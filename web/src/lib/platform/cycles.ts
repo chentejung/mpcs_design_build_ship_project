@@ -1,7 +1,9 @@
 import {
   CYCLES,
+  SLOT_TEMPLATES,
   STATEMENTS_TEMPLATE,
   statementLines,
+  type SlotTemplate,
   type ClassifiedLine,
   type CoverageEntry,
   type Difference,
@@ -37,7 +39,26 @@ export const CYCLE_LIST: Cycle[] = SOURCE_CYCLES.map((c) => ({ ...c, slug: slugO
 export const cycleBySlug = (slug: string) => CYCLE_LIST.find((c) => c.slug === slug) ?? null;
 
 /** How a cycle is examined, in the auditor's words. */
-export const depthLabel = (c: { deep: boolean }) => (c.deep ? "In-depth examination" : "Trial balance and fluctuation checks");
+export const depthLabel = (c: { deep: boolean }) => (c.deep ? "In-depth examination" : "Trial balance and change analysis checks");
+
+/** The files a cycle asks for on top of the engagement files (none for a cycle examined with the trial balance checks only). */
+export function cycleFiles(cycle: string): SlotTemplate[] {
+  return Object.values(SLOT_TEMPLATES).filter((t) => t.cycle === cycle && !t.reference);
+}
+
+/** The cycle whose journal lines the auditor classifies (the one holding trade receivables). */
+export const CLASSIFYING_CYCLE = statementLines().find((l) => l.name === "Trade receivables")?.cycle ?? "Revenue cycle";
+
+/** The chosen names in presentation order, dropping any that isn't a cycle. */
+export function normaliseCycles(names: readonly string[]): string[] {
+  const chosen = new Set(names);
+  return CYCLE_LIST.filter((c) => chosen.has(c.name)).map((c) => c.name);
+}
+
+/** The cycles a run examined: what the auditor chose, or every cycle for runs recorded before cycles were chosen. */
+export function examinedCycles(chosen: readonly string[] | null | undefined): Set<string> {
+  return new Set(chosen?.length ? chosen : CYCLE_LIST.map((c) => c.name));
+}
 
 /**
  * Line item → cycle. A run's coverage is authoritative for that run; the statement lines fill in

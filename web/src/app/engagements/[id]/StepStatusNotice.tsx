@@ -8,6 +8,7 @@ const tone: Record<StepStatus, string> = {
   todo: "border-slate-300 bg-slate-50 text-slate-900",
   redo: "border-amber-300 bg-amber-50 text-amber-950",
   locked: "border-slate-200 bg-slate-50 text-slate-700",
+  skipped: "border-slate-300 bg-slate-100 text-slate-800",
 };
 
 /** Where a confirmable step stands, and who confirmed it. */
@@ -31,6 +32,7 @@ export function StepStatusNotice({ status, confirmation, what, names }: { status
       </>
     ),
     locked: <>Locked until the earlier steps are done.</>,
+    skipped: <>Not needed for the chosen cycles.</>,
   };
   return <p className={`rounded-md border px-3 py-2 text-sm ${tone[status]}`}>{text[status]}</p>;
 }

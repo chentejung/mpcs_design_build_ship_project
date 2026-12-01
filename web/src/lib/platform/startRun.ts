@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { buildPriorFromFiles, examineEngagement, RUN_SLOTS, type EngagementFiles, type PriorYear, type Problem, type RunRefused, type RunResult, type SlotId } from "@/lib/engine";
-import { downloadVersion, engineSettings, latestFileVersions, loadAccountMap, loadClassifications, loadColumnMaps, type EngagementRow } from "./workspace";
+import { buildPriorFromFiles, examineEngagement, RUN_SLOTS, SLOT_TEMPLATES, type EngagementFiles, type PriorYear, type Problem, type RunRefused, type RunResult, type SlotId } from "@/lib/engine";
+import { downloadVersion, engineSettings, latestFileVersions, loadAccountMap, loadClassifications, loadColumnMaps, loadCycleChoice, type EngagementRow } from "./workspace";
+import { normaliseCycles } from "./cycles";
 
 export type StartRunDeps = {
   /** The signed-in preparer's client: everything is read with their access. */
@@ -20,23 +21,27 @@ export async function startRun(engagementId: string, { db, admin }: StartRunDeps
 
   const { data: engagement, error } = await db
     .from("engagements")
-    .select("id, client_id, period_start, year_end, presentation_unit, performance_materiality, clearly_trivial, fluctuation_percent, fluctuation_amount")
+    .select("id, client_id, period_start, year_end, presentation_unit, performance_materiality, clearly_trivial, fluctuation_percent, fluctuation_amount, is_group")
     .eq("id", engagementId)
     .single();
   if (error) throw new Error(error.message);
   const e = engagement as EngagementRow;
   const settings = engineSettings(e);
 
-  const [versions, columnMaps, accountMap, classifications, priorRpc] = await Promise.all([
+  const [versions, columnMaps, accountMap, classifications, choice, priorRpc] = await Promise.all([
     latestFileVersions(db, engagementId),
     loadColumnMaps(db, e.client_id),
     loadAccountMap(db, e.client_id),
     loadClassifications(db, engagementId),
+    loadCycleChoice(db, engagementId),
     db.rpc("prior_year_position", { p_engagement_id: engagementId }),
   ]);
 
+  // The chosen cycles (every cycle while none is chosen); only their own files are read.
+  const cycles = choice ? normaliseCycles(choice.cycles) : undefined;
+  const runSlots = RUN_SLOTS.filter((s) => !cycles || !SLOT_TEMPLATES[s].cycle || cycles.includes(SLOT_TEMPLATES[s].cycle!));
   const files: EngagementFiles = {};
-  for (const slot of RUN_SLOTS) {
+  for (const slot of runSlots) {
     const v = versions[slot];
     if (!v) continue;
     const downloaded = await downloadVersion(db, v);
@@ -63,12 +68,12 @@ export async function startRun(engagementId: string, { db, admin }: StartRunDeps
     } else priorProblems.push(...built.problems);
   }
 
-  let result: RunResult | RunRefused = await examineEngagement({ files, settings, prior, columnMaps, accountMap, classifications });
+  let result: RunResult | RunRefused = await examineEngagement({ files, settings, prior, columnMaps, accountMap, classifications, ...(cycles ? { cycles } : {}) });
   if (priorProblems.length) {
     result = { outcome: "refused", problems: [...priorProblems, ...(result.outcome === "refused" ? result.problems : [])] };
   }
 
-  const usedSlots: SlotId[] = [...RUN_SLOTS, ...(priorSource === "prior-year-files" ? (["priorYearTb", "priorYearStatements"] as SlotId[]) : [])];
+  const usedSlots: SlotId[] = [...runSlots, ...(priorSource === "prior-year-files" ? (["priorYearTb", "priorYearStatements"] as SlotId[]) : [])];
   const { data: run, error: runError } = await admin
     .from("runs")
     .insert({
@@ -76,7 +81,7 @@ export async function startRun(engagementId: string, { db, admin }: StartRunDeps
       started_by: auth.user.id,
       file_version_ids: usedSlots.map((s) => versions[s]?.id).filter(Boolean),
       settings,
-      preparation: { columnMaps, accountMap, classifications, priorSource },
+      preparation: { columnMaps, accountMap, classifications, priorSource, cycles: cycles ?? null },
       outcome: result.outcome,
       result,
     })

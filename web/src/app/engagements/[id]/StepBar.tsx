@@ -8,7 +8,8 @@ const look: Record<Step["state"], { mark: (n: number) => string; tone: string }>
   review: { mark: () => "⚠", tone: "border-amber-400 bg-amber-50 text-amber-950" },
   todo: { mark: (n) => String(n), tone: "border-slate-400 bg-white text-slate-900" },
   redo: { mark: () => "↻", tone: "border-amber-400 bg-amber-50 text-amber-950" },
-  locked: { mark: (n) => String(n), tone: "border-slate-200 bg-slate-50 text-slate-500" },
+  locked: { mark: (n) => String(n), tone: "border-slate-200 bg-slate-50 text-slate-600" },
+  skipped: { mark: () => "–", tone: "border-slate-300 bg-slate-100 text-slate-700" },
 };
 
 /**
@@ -42,7 +43,7 @@ export function StepBar({ id, steps }: { id: string; steps: Step[] }) {
         })}
       </ol>
       <p className="mt-2 text-xs text-slate-600">
-        <span aria-hidden="true">✓</span> done · <span aria-hidden="true">⚠</span> needs your review and confirmation · <span aria-hidden="true">↻</span> redo: a file or an earlier step changed since it was confirmed
+        <span aria-hidden="true">✓</span> done · <span aria-hidden="true">⚠</span> needs your review and confirmation · <span aria-hidden="true">↻</span> redo: a file or an earlier step changed since it was confirmed · <span aria-hidden="true">–</span> not needed for the chosen cycles
       </p>
     </nav>
   );

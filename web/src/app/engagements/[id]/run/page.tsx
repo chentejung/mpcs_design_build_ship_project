@@ -1,5 +1,6 @@
 import { Card, Notice } from "@/app/components/ui";
-import { STEP_STATE_TEXT } from "@/lib/platform/progress";
+import { PREPARATION_SLUGS, STEP_STATE_TEXT } from "@/lib/platform/progress";
+import { CYCLE_LIST } from "@/lib/platform/cycles";
 import { loadEngagement, loadPreparation, loadRuns, loadSteps } from "../context";
 import { RunButton } from "../PrepForms";
 import { StepNav } from "../StepNav";
@@ -11,7 +12,9 @@ export default async function Run({ params }: PageProps<"/engagements/[id]/run">
   const { id } = await params;
   const { engagement, canPrepare } = await loadEngagement(id);
   const [prep, runs, steps] = await Promise.all([loadPreparation(id), loadRuns(id), loadSteps(id)]);
-  const preparation = steps.filter((s) => ["files", "columns", "accounts", "classification"].includes(s.slug));
+  const preparation = steps.filter((s) => PREPARATION_SLUGS.includes(s.slug));
+  const chosen = new Set(prep.cycles.chosen ?? []);
+  const notChosen = CYCLE_LIST.filter((c) => !chosen.has(c.name)).map((c) => c.name);
   const run = steps.find((s) => s.slug === "run")!;
 
   return (
@@ -23,14 +26,21 @@ export default async function Run({ params }: PageProps<"/engagements/[id]/run">
             Opening balances {prep.opening !== "pending" ? "in place" : "pending"}
           </li>
           {preparation.map((s) => (
-            <li key={s.slug} className={s.state === "done" ? "text-emerald-900" : "text-amber-900"}>
-              <span aria-hidden="true">{s.state === "done" ? "✓" : s.state === "redo" ? "↻" : "⚠"} </span>
+            <li key={s.slug} className={s.state === "done" ? "text-emerald-900" : s.state === "skipped" ? "text-slate-700" : "text-amber-900"}>
+              <span aria-hidden="true">{s.state === "done" ? "✓" : s.state === "skipped" ? "–" : s.state === "redo" ? "↻" : "⚠"} </span>
               {s.label}: {STEP_STATE_TEXT[s.state].toLowerCase()}
             </li>
           ))}
         </ul>
         <p className="mb-4 text-sm text-slate-700">
-          The run examines the revenue cycle in depth and every other cycle with the trial balance and fluctuation checks. Any difference, however small, stops it before the statements; if nothing differs, the same run compares all four of the client&apos;s statements. Each run is kept unchanged, with the files, mappings and thresholds it used
+          {prep.cycles.chosen ? (
+            <>
+              The run examines the chosen cycles ({prep.cycles.chosen.join(", ")}){CYCLE_LIST.some((c) => c.deep && chosen.has(c.name)) ? `, ${CYCLE_LIST.filter((c) => c.deep && chosen.has(c.name)).map((c) => c.name.toLowerCase()).join(", ")} in depth` : ""}
+              {notChosen.length ? `; the others (${notChosen.join(", ")}) get the trial balance check only` : ""}. Every line also gets the initial analytical review against last year.
+            </>
+          ) : (
+            "Choose the cycles to examine first."
+          )}{" "} Any difference, however small, stops it before the statements; if nothing differs, the same run compares all four of the client&apos;s statements. Each run is kept unchanged, with the files, mappings and thresholds it used
           {` (performance materiality ${engagement.performance_materiality}, clearly trivial ${engagement.clearly_trivial})`}.
         </p>
         {run.state === "redo" && <Notice kind="warn">A file or a step changed since the latest run: run again to examine what you have now.</Notice>}

@@ -24,16 +24,23 @@ import {
   loadClassifications,
   loadColumnMaps,
   loadConfirmations,
+  loadCycleChoice,
+  type CycleChoice,
   type FileVersion,
   type StepConfirmation,
 } from "./workspace";
+import { CLASSIFYING_CYCLE, normaliseCycles } from "./cycles";
+import type { TargetGroup } from "./notes";
+
+export type { TargetGroup } from "./notes";
 
 /**
  * done: confirmed by the auditor for the current inputs; review: everything is resolved by rules or
  * carried-forward mappings, but nobody has confirmed it yet; todo: something needs a choice; redo:
- * confirmed earlier, but a file or an earlier step changed since; locked: an earlier step isn't done.
+ * confirmed earlier, but a file or an earlier step changed since; locked: an earlier step isn't done;
+ * skipped: not needed for the chosen cycles.
  */
-export type StepStatus = "done" | "review" | "todo" | "redo" | "locked";
+export type StepStatus = "done" | "review" | "todo" | "redo" | "locked" | "skipped";
 
 export type SlotState = { template: SlotTemplate; required: boolean; version: FileVersion | null; problems: Problem[] };
 
@@ -51,18 +58,53 @@ export type StepState = { status: StepStatus; resolved: boolean; confirmation: S
 
 export type Preparation = {
   opening: OpeningState;
-  /** Every slot the examination reads (the prior-year files only when needed); never additional resources. */
+  /**
+   * Every slot the examination reads: the engagement files (the prior-year ones only when needed)
+   * and the chosen cycles' files; never additional resources.
+   */
   slots: SlotState[];
   /** The newest file version of each examined slot: what a confirmation is made against. */
   basis: string[];
+  /** The engagement files every cycle shares. */
+  engagementFiles: { status: "done" | "todo" };
+  /** The cycles the auditor chose (null until chosen), in presentation order. */
+  cycles: { status: StepStatus; chosen: string[] | null; choice: CycleChoice | null };
+  /** The chosen cycles' own files; skipped when none of them asks for any. */
+  cycleFiles: { status: StepStatus };
+  /** Every file is in and the cycles are chosen: the mapping steps can start. */
   files: { status: "done" | "todo" };
   columns: StepState & { slots: ColumnSlot[] };
   accounts: StepState & { rows: AccountRow[]; targets: string[] };
-  classification: StepState & { rows: LineRow[]; problems: Problem[] };
+  /** Only when the cycle holding trade receivables is chosen; otherwise skipped. */
+  classification: StepState & { needed: boolean; rows: LineRow[]; problems: Problem[] };
   ready: boolean;
 };
 
 const PRIOR_SLOTS: SlotId[] = ["priorYearTb", "priorYearStatements"];
+
+/**
+ * The slots in play: the engagement files (the prior-year ones unless last year was completed on the
+ * platform) and the files of the chosen cycles. Before any cycle is chosen, only the engagement files.
+ */
+export function slotsInPlay(chosen: readonly string[] | null, opening: OpeningState): SlotId[] {
+  const picked = new Set(chosen ?? []);
+  const run = RUN_SLOTS.filter((s) => {
+    const cycle = SLOT_TEMPLATES[s].cycle;
+    return !cycle || picked.has(cycle);
+  });
+  return [...run, ...(opening === "completed-engagement" ? [] : PRIOR_SLOTS)];
+}
+
+/** Where the two file steps and the cycle choice stand, from which slots have a file. */
+export function fileSteps(o: { slots: Pick<SlotState, "template" | "required" | "version">[]; opening: OpeningState; chosen: readonly string[] | null }) {
+  const missing = (s: Pick<SlotState, "template" | "required" | "version">) => s.required && !s.version;
+  const engagement: "done" | "todo" = o.opening === "pending" || o.slots.some((s) => !s.template.cycle && missing(s)) ? "todo" : "done";
+  const cycles: StepStatus = o.chosen?.length ? "done" : engagement === "done" ? "todo" : "locked";
+  const own = o.slots.filter((s) => s.template.cycle);
+  const cycleFiles: StepStatus = engagement !== "done" || cycles !== "done" ? "locked" : !own.some((s) => s.required) ? "skipped" : own.some(missing) ? "todo" : "done";
+  const files: "done" | "todo" = engagement === "done" && cycles === "done" && (cycleFiles === "done" || cycleFiles === "skipped") ? "done" : "todo";
+  return { engagement, cycles, cycleFiles, files };
+}
 
 const sorted = (a: string[]) => [...a].sort();
 const sameBasis = (a: string[], b: string[]) => {
@@ -90,6 +132,17 @@ export function accountTargets(): string[] {
   return engineTargets().map((t) => t.target);
 }
 
+/** The account-mapping targets grouped under the face caption they are presented in. */
+export function targetGroups(): TargetGroup[] {
+  const groups: TargetGroup[] = [];
+  for (const t of engineTargets()) {
+    const g = groups.find((x) => x.note === t.note && x.statement === t.statement);
+    if (g) g.targets.push(t.target);
+    else groups.push({ note: t.note, statement: t.statement, cycle: t.cycle, targets: [t.target] });
+  }
+  return groups;
+}
+
 export function targetOf(m: AccountMapping): string {
   return targetOfMapping(m) ?? m.lineItem;
 }
@@ -104,18 +157,20 @@ export function mappingOf(target: string): AccountMapping {
  * auditor's confirmation of each step.
  */
 export async function getPreparation(db: SupabaseClient, engagement: { id: string; client_id: string; period_start: string; year_end: string }): Promise<Preparation> {
-  const [versions, columnMaps, accountMap, classifications, confirmations, priorRpc] = await Promise.all([
+  const [versions, columnMaps, accountMap, classifications, confirmations, choice, priorRpc] = await Promise.all([
     latestFileVersions(db, engagement.id),
     loadColumnMaps(db, engagement.client_id),
     loadAccountMap(db, engagement.client_id),
     loadClassifications(db, engagement.id),
     loadConfirmations(db, engagement.id),
+    loadCycleChoice(db, engagement.id),
     db.rpc("prior_year_position", { p_engagement_id: engagement.id }),
   ]);
   const settings = { periodStart: engagement.period_start, yearEnd: engagement.year_end };
 
   const opening: OpeningState = priorRpc.data ? "completed-engagement" : versions.priorYearTb && versions.priorYearStatements ? "prior-year-files" : "pending";
-  const slotIds = [...RUN_SLOTS, ...(opening === "completed-engagement" ? [] : PRIOR_SLOTS)];
+  const chosen = choice ? normaliseCycles(choice.cycles) : null;
+  const slotIds = slotsInPlay(chosen, opening);
   const basis = sorted(slotIds.map((s) => versions[s]?.id).filter((v): v is string => !!v));
 
   const downloaded: Partial<Record<SlotId, UploadedFile[]>> = {};
@@ -140,8 +195,8 @@ export async function getPreparation(db: SupabaseClient, engagement: { id: strin
     }),
   );
 
-  const requiredMissing = slots.some((s) => s.required && !s.version) || opening === "pending";
-  const files = { status: (requiredMissing ? "todo" : "done") as "done" | "todo" };
+  const fs = fileSteps({ slots, opening, chosen });
+  const files = { status: fs.files };
 
   // Column mapping: every uploaded spreadsheet's headers.
   const columnSlots: ColumnSlot[] = [];
@@ -198,24 +253,43 @@ export async function getPreparation(db: SupabaseClient, engagement: { id: strin
   const accounts = { status: accountsStatus, resolved: accountsResolved, confirmation: accountsConfirmation, rows: accountRows, targets: accountTargets() };
   const accountsDone = accountsStatus === "done";
 
-  // Classification: journal lines on the revenue-cycle accounts the rules can't place.
+  // Classification: journal lines on the revenue-cycle accounts the rules can't place, only when
+  // that cycle is chosen.
+  const needed = !!chosen?.includes(CLASSIFYING_CYCLE);
   let lineRows: LineRow[] = [];
   let lineProblems: Problem[] = [];
-  if (accountsDone && downloaded.journals && downloaded.currentTb) {
+  if (needed && accountsDone && downloaded.journals && downloaded.currentTb) {
     const listed = listUnclassifiedLines({ journals: downloaded.journals, currentTb: downloaded.currentTb[0], columnMaps, accountMap });
     lineProblems = listed.problems;
     lineRows = listed.lines.map((l) => ({ ...l, category: classifications[l.id]?.category ?? null, source: classifications[l.id] ? (classifications[l.id].aiSuggested ? "ai" : "manual") : null }));
   }
   const classificationConfirmation = confirmations.classification ?? null;
   const classificationResolved = accountsDone && !lineProblems.length && lineRows.every((r) => r.category);
-  const classificationStatus = stepStatus({
-    unlocked: accountsDone,
-    resolved: classificationResolved,
-    confirmation: classificationConfirmation,
-    basis,
-    previousConfirmedAt: accountsConfirmation?.confirmed_at,
-  });
-  const classification = { status: classificationStatus, resolved: classificationResolved, confirmation: classificationConfirmation, rows: lineRows, problems: lineProblems };
+  // Not needed once cycles without the revenue cycle are chosen; locked until any are.
+  const classificationStatus: StepStatus = !needed
+    ? chosen
+      ? "skipped"
+      : "locked"
+    : stepStatus({
+        unlocked: accountsDone,
+        resolved: classificationResolved,
+        confirmation: classificationConfirmation,
+        basis,
+        previousConfirmedAt: accountsConfirmation?.confirmed_at,
+      });
+  const classification = { status: classificationStatus, needed, resolved: classificationResolved, confirmation: classificationConfirmation, rows: lineRows, problems: lineProblems };
 
-  return { opening, slots, basis, files, columns, accounts, classification, ready: files.status === "done" && classificationStatus === "done" };
+  return {
+    opening,
+    slots,
+    basis,
+    engagementFiles: { status: fs.engagement },
+    cycles: { status: fs.cycles, chosen, choice },
+    cycleFiles: { status: fs.cycleFiles },
+    files,
+    columns,
+    accounts,
+    classification,
+    ready: files.status === "done" && accountsDone && (classificationStatus === "done" || classificationStatus === "skipped"),
+  };
 }

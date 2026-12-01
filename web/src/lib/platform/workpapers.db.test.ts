@@ -14,45 +14,39 @@ describe("file versions", () => {
   it("lets a preparer upload a file version that the team can read and others can't", async () => {
     const path = `${w.harbour2026}/current-tb/1/tb.xlsx`;
     const upload = await w.erin.client.storage.from("engagement-files").upload(path, blob("tb"));
-    const version = await w.erin.client
-      .from("file_versions")
-      .insert({ engagement_id: w.harbour2026, slot: "current-tb", files: [{ name: "tb.xlsx", path, size: 2 }] })
-      .select("version")
-      .single();
+    const version = await w.erin.client.rpc("store_file_version", { p_engagement_id: w.harbour2026, p_slot: "current-tb", p_files: [{ name: "tb.xlsx", path, size: 2 }] });
 
     const teamRead = await w.alice.client.storage.from("engagement-files").download(path);
     const outsiderRead = await w.dan.client.storage.from("engagement-files").download(path);
     const outsiderRows = await w.dan.client.from("file_versions").select("id").eq("engagement_id", w.harbour2026);
 
     expect(upload.error).toBeNull();
-    expect(version.data).toEqual({ version: 1 });
+    expect(version.data).toMatchObject({ version: 1, replaced: null });
     expect(await teamRead.data?.text()).toBe("tb");
     expect(outsiderRead.data).toBeNull();
     expect(outsiderRows.data).toEqual([]);
   });
 
-  it("numbers re-uploads as new versions and never lets a version be changed or deleted", async () => {
-    const second = await w.erin.client
-      .from("file_versions")
-      .insert({ engagement_id: w.harbour2026, slot: "current-tb", files: [{ name: "tb-v2.xlsx", path: `${w.harbour2026}/current-tb/2/tb-v2.xlsx`, size: 2 }] })
-      .select("id, version")
-      .single();
-    await w.alice.client.from("file_versions").update({ slot: "journals" }).eq("id", second.data!.id);
-    await w.alice.client.from("file_versions").delete().eq("id", second.data!.id);
+  it("never lets a version be changed or deleted directly, or a stored file overwritten", async () => {
+    const { data: first } = await w.alice.client.from("file_versions").select("id").eq("engagement_id", w.harbour2026).single();
+    await w.alice.client.from("file_versions").update({ slot: "journals" }).eq("id", first!.id);
+    await w.alice.client.from("file_versions").delete().eq("id", first!.id);
+    const direct = await w.erin.client.from("file_versions").insert({ engagement_id: w.harbour2026, slot: "current-tb", files: [{ name: "x.xlsx", path: `${w.harbour2026}/current-tb/2/x.xlsx`, size: 1 }] });
     const overwrite = await w.erin.client.storage.from("engagement-files").upload(`${w.harbour2026}/current-tb/1/tb.xlsx`, blob("x"), { upsert: true });
+    const held = await w.erin.client.storage.from("engagement-files").remove([`${w.harbour2026}/current-tb/1/tb.xlsx`]);
     const { data } = await w.alice.client.from("file_versions").select("version, slot").eq("engagement_id", w.harbour2026).order("version");
 
-    expect(second.data!.version).toBe(2);
+    expect(direct.error?.code).toBe("42501");
     expect(overwrite.error).not.toBeNull();
-    expect(data).toEqual([
-      { version: 1, slot: "current-tb" },
-      { version: 2, slot: "current-tb" },
-    ]);
+    // Storage reports what it removed: nothing, because a version holds the file.
+    expect(held.data ?? []).toEqual([]);
+    expect(await (await w.alice.client.storage.from("engagement-files").download(`${w.harbour2026}/current-tb/1/tb.xlsx`)).data?.text()).toBe("tb");
+    expect(data).toEqual([{ version: 1, slot: "current-tb" }]);
   });
 
   it("refuses uploads to another team's engagement", async () => {
     const upload = await w.dan.client.storage.from("engagement-files").upload(`${w.harbour2026}/journals/1/j.xlsx`, blob("j"));
-    const row = await w.dan.client.from("file_versions").insert({ engagement_id: w.harbour2026, slot: "journals", files: [] });
+    const row = await w.dan.client.rpc("store_file_version", { p_engagement_id: w.harbour2026, p_slot: "journals", p_files: [{ name: "j.xlsx", path: `${w.harbour2026}/journals/1/j.xlsx`, size: 1 }] });
 
     expect(upload.error).not.toBeNull();
     expect(row.error?.code).toBe("42501");

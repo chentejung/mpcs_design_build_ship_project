@@ -9,6 +9,7 @@ const WHY: Record<StepState, string> = {
   todo: "Finish this step to continue.",
   redo: "Check this step again and confirm it to continue.",
   locked: "Finish the earlier steps first.",
+  skipped: "",
 };
 
 const href = (id: string, slug: string) => `/engagements/${id}${slug ? `/${slug}` : ""}`;

@@ -36,21 +36,30 @@ describe("a confirmable step's status", () => {
   });
 });
 
-function prep(over: Partial<Record<"files" | "columns" | "accounts" | "classification", string>> = {}, basis = ["v1"], at = "2026-11-30T10:00:00Z"): Preparation {
+function prep(
+  over: Partial<Record<"files" | "columns" | "accounts" | "classification", string>> = {},
+  basis = ["v1"],
+  at = "2026-11-30T10:00:00Z",
+  cycles: { chosen?: string[]; at?: string } = {},
+): Preparation {
   const step = (s: string, name: StepConfirmation["step"]) => ({ status: s as never, resolved: s !== "todo", confirmation: s === "done" ? confirmed(name, basis, at) : null });
   const columns = over.columns ?? "done";
   const accounts = over.accounts ?? "done";
   const classification = over.classification ?? "done";
   const files = (over.files ?? "done") as "done" | "todo";
+  const chosen = cycles.chosen ?? ["Revenue cycle"];
   return {
     opening: "completed-engagement",
     slots: [],
     basis,
+    engagementFiles: { status: files },
+    cycles: { status: "done", chosen, choice: { cycles: chosen, confirmed_by: "u1", confirmed_at: cycles.at ?? at } },
+    cycleFiles: { status: files },
     files: { status: files },
     columns: { ...step(columns, "columns"), slots: [] },
     accounts: { ...step(accounts, "accounts"), rows: [], targets: [] },
-    classification: { ...step(classification, "classification"), rows: [], problems: [] },
-    ready: files === "done" && classification === "done",
+    classification: { ...step(classification, "classification"), needed: classification !== "skipped", rows: [], problems: [] },
+    ready: files === "done" && accounts === "done" && (classification === "done" || classification === "skipped"),
   };
 }
 
@@ -71,12 +80,42 @@ describe("the step bar", () => {
   it("marks the run for redoing when a step was confirmed after it started", () => {
     expect(runIsStale(prep({}, ["v1"], "2026-11-30T13:00:00Z"), { started_at: "2026-11-30T12:00:00Z", file_version_ids: ["v1"] })).toBe(true);
   });
+
+  it("marks the run for redoing when the cycles were chosen again after it started", () => {
+    const run = { started_at: "2026-11-30T12:00:00Z", file_version_ids: ["v1"] };
+    expect(runIsStale(prep({}, ["v1"], "2026-11-30T10:00:00Z", { at: "2026-11-30T13:00:00Z" }), run)).toBe(true);
+    expect(runIsStale(prep({}, ["v1"], "2026-11-30T10:00:00Z", { at: "2026-11-30T11:00:00Z" }), run)).toBe(false);
+  });
+
+  it("lists the engagement files, the cycles and the cycle files before the mappings", () => {
+    expect(preparationSteps(prep(), 0, null).map((s) => s.label)).toEqual([
+      "Setup",
+      "Engagement files",
+      "Cycles",
+      "Cycle files",
+      "Column mapping",
+      "Account mapping",
+      "Classification",
+      "Run",
+      "Results",
+      "Run history",
+    ]);
+  });
+
+  it("lets the run go ahead with classification not needed, and Next skips past it", () => {
+    const p = prep({ classification: "skipped" }, ["v1"], "2026-11-30T10:00:00Z", { chosen: ["Tax cycle"] });
+    const steps = preparationSteps(p, 0, null);
+    expect(steps.find((s) => s.slug === "classification")!.state).toBe("skipped");
+    expect(steps.find((s) => s.slug === "run")!.state).toBe("todo");
+    expect(neighbours(steps, "classification").canAdvance).toBe(true);
+  });
 });
 
 describe("Previous and Next", () => {
   it("enables Next only when the step is done", () => {
     const steps = preparationSteps(prep({ columns: "review", accounts: "locked", classification: "locked" }), 0, null);
-    expect(neighbours(steps, "files")).toMatchObject({ canAdvance: true, next: { slug: "columns" }, previous: { slug: "" } });
+    expect(neighbours(steps, "files")).toMatchObject({ canAdvance: true, next: { slug: "cycles" }, previous: { slug: "" } });
+    expect(neighbours(steps, "cycle-files")).toMatchObject({ canAdvance: true, next: { slug: "columns" }, previous: { slug: "cycles" } });
     expect(neighbours(steps, "columns")).toMatchObject({ canAdvance: false, next: { slug: "accounts" } });
   });
 

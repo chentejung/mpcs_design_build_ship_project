@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildFixture, type Fixture } from "@/lib/engine/fixtures";
 import { auditor, serviceClient, world } from "@/test-support/db";
-import { confirmStep, latestFileVersions, saveAccountMap, saveClassifications, saveColumnMaps, uploadFiles } from "./workspace";
+import { confirmStep, latestFileVersions, saveAccountMap, saveClassifications, saveColumnMaps, saveCycleChoice, uploadFiles } from "./workspace";
 import { getPreparation } from "./preparation";
 import { startRun } from "./startRun";
 import { confirmPreparationStep } from "./confirm";
@@ -16,6 +16,7 @@ async function prepare(w: World, f: Fixture, who = w.erin) {
   await saveColumnMaps(who.client, w.harbour, f.columnMaps, "manual");
   await saveAccountMap(who.client, w.harbour, f.accountMap, "manual");
   await saveClassifications(who.client, w.harbour2026, f.classifications);
+  await saveCycleChoice(who.client, w.harbour2026, ["Revenue cycle"]);
 }
 
 async function completeLastYear(w: World, f: Fixture) {
@@ -116,6 +117,7 @@ describe("confirming preparation steps", () => {
     for (const [slot, value] of Object.entries(messy.files)) {
       if (value) await uploadFiles(w.erin.client, w.harbour2026, slot, Array.isArray(value) ? value : [value]);
     }
+    await saveCycleChoice(w.erin.client, w.harbour2026, ["Revenue cycle"]);
     const e = harbour2026(w);
 
     expect(await confirmPreparationStep(w.erin.client, e, "accounts")).toEqual({ error: "Finish and confirm the earlier steps first." });

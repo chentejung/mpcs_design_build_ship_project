@@ -1,4 +1,5 @@
-import { Card, Empty, money } from "@/app/components/ui";
+import Link from "next/link";
+import { Card, Empty, linkClass, money } from "@/app/components/ui";
 import { loadEngagement, loadPreparation } from "../context";
 import { Locked } from "../Locked";
 import { MappingTable } from "../MappingTable";
@@ -17,6 +18,20 @@ export default async function Classification({ params }: PageProps<"/engagements
   const { id } = await params;
   const { canPrepare, engagement } = await loadEngagement(id);
   const prep = await loadPreparation(id);
+  if (!prep.classification.needed)
+    return (
+      <div className="space-y-4">
+        <Card tone="muted" title="Classification isn't needed">
+          <p className="text-sm text-slate-800">
+            Classification sorts the trade receivables journal lines for the revenue cycle&apos;s in-depth checks. The revenue cycle isn&apos;t one of the chosen cycles, so there is nothing to classify.{" "}
+            <Link className={linkClass} href={`/engagements/${id}/cycles`}>
+              Change the cycles
+            </Link>
+          </p>
+        </Card>
+        <StepNav id={id} slug="classification" />
+      </div>
+    );
   if (prep.accounts.status !== "done")
     return (
       <>

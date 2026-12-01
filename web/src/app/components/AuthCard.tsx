@@ -1,17 +1,24 @@
 import Link from "next/link";
 import { english } from "./forms";
-import { buttonClass, inputClass } from "./ui";
+import { BrandMark, buttonClass, inputClass } from "./ui";
 
+/** A centred card on the off-white canvas, for signing in and passwords. */
 export function AuthCard({ title, children, footer }: { title: string; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
-    <div className="mx-auto mt-16 w-full max-w-sm rounded-xl border border-slate-300 bg-white p-6 shadow-sm">
-      <Link href="/" className="text-sm font-semibold text-slate-600 hover:text-slate-900">
+    <main className="flex flex-1 flex-col items-center px-4 pt-16 pb-10">
+      <Link
+        href="/"
+        className="mb-6 flex items-center gap-2.5 rounded-sm text-lg font-semibold tracking-tight text-navy-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-600 focus-visible:ring-offset-2"
+      >
+        <BrandMark inverse className="h-8 w-8" />
         Audit Workbench
       </Link>
-      <h1 className="mt-1 text-2xl font-semibold">{title}</h1>
-      <div className="mt-5">{children}</div>
-      {footer && <div className="mt-5 space-y-1 text-sm text-slate-700">{footer}</div>}
-    </div>
+      <div className="w-full max-w-sm rounded-lg border border-slate-200 border-t-4 border-t-navy-800 bg-white p-7 shadow-[0_1px_3px_rgba(15,31,53,0.08),0_8px_24px_rgba(15,31,53,0.06)]">
+        <h1 className="text-xl font-semibold text-navy-950">{title}</h1>
+        <div className="mt-5">{children}</div>
+        {footer && <div className="mt-5 space-y-1 border-t border-slate-200 pt-4 text-sm text-slate-700">{footer}</div>}
+      </div>
+    </main>
   );
 }
 

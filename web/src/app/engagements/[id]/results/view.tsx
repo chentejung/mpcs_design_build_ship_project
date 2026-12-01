@@ -3,6 +3,7 @@ import Link from "next/link";
 import { cache } from "react";
 import { Badge, buttonClass, Card, Empty, linkClass, money, Notice, when } from "@/app/components/ui";
 import { RANK_LABELS, sourceText } from "@/lib/export/workpapers";
+import { examinedCycles } from "@/lib/platform/cycles";
 import type { ClassifiedLine, Difference, Fluctuation, JudgementFlag, LeadSchedule, Problem, ProvisionMatrixReperformance, Rollforward, RunRefused, RunResult, ShallowCheck, StatementDifference } from "@/lib/engine";
 import { loadEngagement, loadRuns, type RunRow } from "../context";
 import { DispositionForm } from "../PrepForms";
@@ -37,6 +38,12 @@ export type RunView = {
   canDispose: boolean;
   /** "?run=N" when a run other than the latest is shown, for links between results pages. */
   query: string;
+  /** The cycles the run examined as chosen (every cycle for runs recorded before cycles were chosen). */
+  chosenCycles: Set<string>;
+  /** Whether the auditor chose the cycles for this run (older runs examined every cycle). */
+  cyclesChosen: boolean;
+  clientName: string;
+  currency: string;
 };
 
 export const loadRunView = cache(async (id: string, runParam: string | undefined): Promise<RunView | null> => {
@@ -46,7 +53,7 @@ export const loadRunView = cache(async (id: string, runParam: string | undefined
   const chosen = runs.find((r) => String(r.number) === String(runParam)) ?? runs[0];
   const previous = runs.find((r) => r.number < chosen.number && r.outcome !== "refused");
   const [{ data: run }, { data: prevRun }, { data: dispositions }] = await Promise.all([
-    supabase.from("runs").select("id, number, result, settings").eq("id", chosen.id).single(),
+    supabase.from("runs").select("id, number, result, settings, cycles:preparation->cycles").eq("id", chosen.id).single(),
     previous ? supabase.from("runs").select("result").eq("id", previous.id).single() : Promise.resolve({ data: null }),
     supabase.from("dispositions").select("flag_key, outcome, note, source, created_at, run_id, author").eq("engagement_id", id).order("created_at"),
   ]);
@@ -64,6 +71,10 @@ export const loadRunView = cache(async (id: string, runParam: string | undefined
     prevKeys: keysOf((prevRun?.result as RunResult | RunRefused) ?? null),
     canDispose: canPrepare && chosen.id === runs[0].id,
     query: chosen.id === runs[0].id ? "" : `?run=${chosen.number}`,
+    chosenCycles: examinedCycles(run!.cycles as string[] | null),
+    cyclesChosen: Array.isArray(run!.cycles) && run!.cycles.length > 0,
+    clientName: engagement.client.name,
+    currency: engagement.currency,
   };
 });
 
@@ -178,10 +189,10 @@ export function FluctuationTable({ fluctuations, v, settings }: { fluctuations: 
             <thead className="text-left text-slate-600">
               <tr>
                 <th className="py-1">Line item</th>
-                <th className="text-right">Last year</th>
-                <th className="text-right">This year</th>
-                <th className="text-right">Change</th>
-                <th className="text-right">%</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">Last year</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">This year</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">Change</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">%</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
@@ -208,10 +219,10 @@ export function FluctuationTable({ fluctuations, v, settings }: { fluctuations: 
                         </div>
                       )}
                     </td>
-                    <td className="text-right align-top">{money(f.priorYear)}</td>
-                    <td className="text-right align-top">{money(f.currentYear)}</td>
-                    <td className="text-right align-top">{money(f.change)}</td>
-                    <td className="text-right align-top">{f.changePercent === null ? "n/a" : `${f.changePercent.toFixed(1)}%`}</td>
+                    <td className="pl-4 text-right align-top whitespace-nowrap tabular-nums">{money(f.priorYear)}</td>
+                    <td className="pl-4 text-right align-top whitespace-nowrap tabular-nums">{money(f.currentYear)}</td>
+                    <td className="pl-4 text-right align-top whitespace-nowrap tabular-nums">{money(f.change)}</td>
+                    <td className="pl-4 text-right align-top whitespace-nowrap tabular-nums">{f.changePercent === null ? "n/a" : `${f.changePercent.toFixed(1)}%`}</td>
                   </tr>
                 );
               })}
@@ -234,27 +245,27 @@ export function Rollforwards({ rollforwards }: { rollforwards: Rollforward[] }) 
             <thead className="text-left text-slate-600">
               <tr>
                 <th />
-                <th className="text-right">Rebuilt</th>
-                <th className="text-right">Client schedule</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">Rebuilt</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">Client schedule</th>
               </tr>
             </thead>
             <tbody>
               {rf.rows.map((row) => (
                 <tr key={row.label}>
                   <td className="py-0.5">{row.label}</td>
-                  <td className="text-right">{money(row.rebuilt)}</td>
-                  <td className="text-right">{row.schedule === null ? "—" : money(row.schedule)}</td>
+                  <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(row.rebuilt)}</td>
+                  <td className="pl-4 text-right whitespace-nowrap tabular-nums">{row.schedule === null ? "—" : money(row.schedule)}</td>
                 </tr>
               ))}
               <tr className="border-t border-slate-300">
                 <td className="py-0.5">Closing per trial balance</td>
-                <td className="text-right">{money(rf.closingTb)}</td>
+                <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(rf.closingTb)}</td>
                 <td />
               </tr>
               {rf.closingListing !== null && (
                 <tr>
                   <td className="py-0.5">Closing per aged listing</td>
-                  <td className="text-right">{money(rf.closingListing)}</td>
+                  <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(rf.closingListing)}</td>
                   <td />
                 </tr>
               )}
@@ -277,9 +288,9 @@ export function LeadSchedules({ schedules }: { schedules: LeadSchedule[] }) {
             <thead className="text-left text-slate-600">
               <tr>
                 <th>Account</th>
-                <th className="text-right">Last year</th>
-                <th className="text-right">This year</th>
-                <th className="text-right">Change</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">Last year</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">This year</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">Change</th>
               </tr>
             </thead>
             <tbody>
@@ -289,16 +300,16 @@ export function LeadSchedules({ schedules }: { schedules: LeadSchedule[] }) {
                     {a.account} {a.name}
                     {a.component ? ` (${a.component})` : ""}
                   </td>
-                  <td className="text-right">{money(a.priorYear)}</td>
-                  <td className="text-right">{money(a.currentYear)}</td>
-                  <td className="text-right">{money(a.change)}</td>
+                  <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(a.priorYear)}</td>
+                  <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(a.currentYear)}</td>
+                  <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(a.change)}</td>
                 </tr>
               ))}
               <tr className="border-t border-slate-300 font-medium">
                 <td className="py-0.5">Total</td>
-                <td className="text-right">{money(ls.totalPriorYear)}</td>
-                <td className="text-right">{money(ls.totalCurrentYear)}</td>
-                <td className="text-right">{money(ls.totalCurrentYear - ls.totalPriorYear)}</td>
+                <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(ls.totalPriorYear)}</td>
+                <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(ls.totalCurrentYear)}</td>
+                <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(ls.totalCurrentYear - ls.totalPriorYear)}</td>
               </tr>
             </tbody>
           </table>
@@ -316,11 +327,11 @@ export function ShallowChecks({ checks }: { checks: ShallowCheck[] }) {
         <thead className="text-left text-slate-600">
           <tr>
             <th className="py-1">Line item</th>
-            <th className="text-right">Opening (audited)</th>
-            <th className="text-right">Journal movements</th>
-            <th className="text-right">Rebuilt closing</th>
-            <th className="text-right">Trial balance</th>
-            <th className="text-right">Difference</th>
+            <th className="pl-4 text-right whitespace-nowrap tabular-nums">Opening (audited)</th>
+            <th className="pl-4 text-right whitespace-nowrap tabular-nums">Journal movements</th>
+            <th className="pl-4 text-right whitespace-nowrap tabular-nums">Rebuilt closing</th>
+            <th className="pl-4 text-right whitespace-nowrap tabular-nums">Trial balance</th>
+            <th className="pl-4 text-right whitespace-nowrap tabular-nums">Difference</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-200">
@@ -330,11 +341,11 @@ export function ShallowChecks({ checks }: { checks: ShallowCheck[] }) {
                 {c.lineItem}
                 <div className="text-xs text-slate-600">Accounts {c.accounts.join(", ")}</div>
               </td>
-              <td className="text-right">{money(c.opening)}</td>
-              <td className="text-right">{money(c.movements)}</td>
-              <td className="text-right">{money(c.rebuiltClosing)}</td>
-              <td className="text-right">{money(c.tbClosing)}</td>
-              <td className="text-right font-medium">{c.difference ? money(c.difference) : <span className="text-emerald-900">✓ agrees</span>}</td>
+              <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(c.opening)}</td>
+              <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(c.movements)}</td>
+              <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(c.rebuiltClosing)}</td>
+              <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(c.tbClosing)}</td>
+              <td className="pl-4 text-right font-medium whitespace-nowrap">{c.difference ? money(c.difference) : <span className="text-emerald-900">✓ agrees</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -364,8 +375,8 @@ export function Classifications({ lines }: { lines: ClassifiedLine[] }) {
             <th className="py-1">Component</th>
             <th>Category</th>
             <th>Placed by</th>
-            <th className="text-right">Lines</th>
-            <th className="text-right">Amount</th>
+            <th className="pl-4 text-right whitespace-nowrap tabular-nums">Lines</th>
+            <th className="pl-4 text-right whitespace-nowrap tabular-nums">Amount</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-200">
@@ -374,15 +385,15 @@ export function Classifications({ lines }: { lines: ClassifiedLine[] }) {
               <td className="py-1">{c.component}</td>
               <td className="capitalize">{c.category}</td>
               <td>{c.by}</td>
-              <td className="text-right">{c.n}</td>
-              <td className="text-right">{money(c.amount)}</td>
+              <td className="pl-4 text-right whitespace-nowrap tabular-nums">{c.n}</td>
+              <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(c.amount)}</td>
             </tr>
           ))}
         </tbody>
       </table>
       {byHand.length > 0 && (
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer font-medium text-blue-800">The {byHand.length} line(s) not placed by the rules</summary>
+          <summary className="cursor-pointer font-medium text-navy-700">The {byHand.length} line(s) not placed by the rules</summary>
           <ul className="mt-2 divide-y divide-slate-200">
             {byHand.map((l) => (
               <li key={l.id} className="py-1">
@@ -404,36 +415,36 @@ export function ProvisionMatrix({ matrix }: { matrix: ProvisionMatrixReperforman
         <thead className="text-left text-slate-600">
           <tr>
             <th className="py-1">Bucket</th>
-            <th className="text-right">Gross per listing</th>
-            <th className="text-right">Gross per matrix</th>
-            <th className="text-right">Rate</th>
-            <th className="text-right">Reperformed allowance</th>
-            <th className="text-right">Client allowance</th>
+            <th className="pl-4 text-right whitespace-nowrap tabular-nums">Gross per listing</th>
+            <th className="pl-4 text-right whitespace-nowrap tabular-nums">Gross per matrix</th>
+            <th className="pl-4 text-right whitespace-nowrap tabular-nums">Rate</th>
+            <th className="pl-4 text-right whitespace-nowrap tabular-nums">Reperformed allowance</th>
+            <th className="pl-4 text-right whitespace-nowrap tabular-nums">Client allowance</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-200">
           {matrix.buckets.map((b) => (
             <tr key={b.bucket}>
               <td className="py-1">{b.bucket}</td>
-              <td className="text-right">{money(b.listingGross)}</td>
-              <td className="text-right">{money(b.matrixGross)}</td>
-              <td className="text-right">{b.rate === null ? "—" : `${(b.rate * 100).toFixed(1)}%`}</td>
-              <td className="text-right">{money(b.reperformedAllowance)}</td>
-              <td className="text-right">{money(b.clientAllowance)}</td>
+              <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(b.listingGross)}</td>
+              <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(b.matrixGross)}</td>
+              <td className="pl-4 text-right whitespace-nowrap tabular-nums">{b.rate === null ? "—" : `${(b.rate * 100).toFixed(1)}%`}</td>
+              <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(b.reperformedAllowance)}</td>
+              <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(b.clientAllowance)}</td>
             </tr>
           ))}
           <tr className="border-t border-slate-300 font-medium">
             <td className="py-1" colSpan={4}>
               Total (including individually assessed)
             </td>
-            <td className="text-right">{money(matrix.reperformedTotal)}</td>
-            <td className="text-right">{money(matrix.clientTotal)}</td>
+            <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(matrix.reperformedTotal)}</td>
+            <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(matrix.clientTotal)}</td>
           </tr>
           <tr>
             <td className="py-1" colSpan={5}>
               Loss allowance per the ledger
             </td>
-            <td className="text-right">{money(matrix.ledgerAllowance)}</td>
+            <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(matrix.ledgerAllowance)}</td>
           </tr>
         </tbody>
       </table>
@@ -458,9 +469,9 @@ export function StatementTable({ result, unit }: { result: RunResult; unit: 1 | 
             <thead className="text-left text-slate-600">
               <tr>
                 <th />
-                <th className="text-right">Client</th>
-                <th className="text-right">Rebuilt</th>
-                <th className="text-right">Comparative</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">Client</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">Rebuilt</th>
+                <th className="pl-4 text-right whitespace-nowrap tabular-nums">Comparative</th>
               </tr>
             </thead>
             <tbody>
@@ -469,9 +480,9 @@ export function StatementTable({ result, unit }: { result: RunResult; unit: 1 | 
                 .map((r) => (
                   <tr key={r.caption} className={`${flagged.has(`${s}|${r.caption}`) ? "bg-red-50 text-red-900" : ""} ${r.kind === "total" ? "font-medium" : ""}`}>
                     <td className="py-0.5">{r.caption}</td>
-                    <td className="text-right">{money(r.presented, unit)}</td>
-                    <td className="text-right">{money(r.rebuilt, unit)}</td>
-                    <td className="text-right">{money(r.comparative, unit)}</td>
+                    <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(r.presented, unit)}</td>
+                    <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(r.rebuilt, unit)}</td>
+                    <td className="pl-4 text-right whitespace-nowrap tabular-nums">{money(r.comparative, unit)}</td>
                   </tr>
                 ))}
             </tbody>

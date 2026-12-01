@@ -206,40 +206,99 @@ export function MappingTable({
   );
 }
 
-/** "Classified under each note line": the accounts each note line is made of, as the table stands. */
+/** A disclosure triangle that turns when its own <details> opens (named groups, so nesting doesn't turn the inner ones). */
+const turns = { all: "group-open/all:rotate-90", note: "group-open/note:rotate-90" } as const;
+function Chevron({ of }: { of: keyof typeof turns }) {
+  return (
+    <span aria-hidden="true" className={`inline-block w-3 text-xs text-slate-500 transition-transform ${turns[of]}`}>
+      ▶
+    </span>
+  );
+}
+
+const summaryClass = "flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden";
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/**
+ * "Classified under each note line": the accounts each note line is made of, as the table stands.
+ * A toggle list of the statements' captions, each a toggle list of its note lines and their accounts.
+ */
 function NoteCompositionView({ rows, composition }: { rows: Row[]; composition: { groups: TargetGroup[]; names: Record<string, string> } }) {
   const { notes, unmapped } = noteComposition(
     rows.map((r) => ({ account: r.id, name: composition.names[r.id] ?? "", target: r.value })),
     composition.groups,
   );
+  const statements: { statement: string; notes: typeof notes }[] = [];
+  for (const n of notes) {
+    const s = statements.find((x) => x.statement === n.statement);
+    if (s) s.notes.push(n);
+    else statements.push({ statement: n.statement, notes: [n] });
+  }
+  const accountsIn = (n: (typeof notes)[number]) => n.lines.reduce((sum, l) => sum + l.accounts.length, 0);
+  const mapped = notes.reduce((sum, n) => sum + accountsIn(n), 0);
+  const byAccount = (a: { account: string }, b: { account: string }) => a.account.localeCompare(b.account, undefined, { numeric: true });
+
   return (
     <section aria-labelledby="note-composition" className="mt-6 border-t border-slate-200 pt-4">
-      <h3 id="note-composition" className="text-base font-semibold text-navy-950">
-        Classified under each note line
-      </h3>
       {unmapped.length > 0 && (
-        <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
           <span aria-hidden="true">⚠ </span>Not yet classified: {unmapped.map((a) => `${a.account} ${a.name}`.trim()).join(", ")}.
         </p>
       )}
-      <div className="mt-3 grid gap-3 md:grid-cols-2">
-        {notes.map((n) => (
-          <div key={`${n.statement}|${n.note}`} className="rounded-md border border-slate-200 bg-white">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5">
-              <span className="text-sm font-semibold text-navy-950">{n.note}</span>
-              <span className="text-xs text-slate-600">{n.statement}</span>
+      <details className="group/all rounded-md border border-slate-200 bg-white">
+        <summary className={`${summaryClass} px-3 py-2.5`}>
+          <Chevron of="all" />
+          <h3 id="note-composition" className="text-base font-semibold text-navy-950">
+            Classified under each note line
+          </h3>
+          <span className="ml-auto text-xs text-slate-600">
+            {plural(notes.length, "caption")} · {plural(mapped, "account")}
+          </span>
+        </summary>
+        <div className="space-y-4 border-t border-slate-200 px-3 py-3">
+          {statements.map((s) => (
+            <div key={s.statement}>
+              <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">{s.statement}</h4>
+              <ul className="divide-y divide-slate-200 rounded-md border border-slate-200">
+                {s.notes.map((n) => (
+                  <li key={n.note}>
+                    <details className="group/note">
+                      <summary className={`${summaryClass} px-3 py-2 hover:bg-slate-50`}>
+                        <Chevron of="note" />
+                        <span className="text-sm font-semibold text-navy-950">{n.note}</span>
+                        <span className="ml-auto text-xs text-slate-600">
+                          {n.lines.length > 1 ? `${plural(n.lines.length, "note line")} · ` : ""}
+                          {plural(accountsIn(n), "account")}
+                        </span>
+                      </summary>
+                      <div className="space-y-3 border-t border-slate-100 bg-slate-50/60 px-3 py-2.5 pl-8">
+                        {n.lines.map((l) => (
+                          <div key={l.target}>
+                            <div className="flex items-baseline justify-between gap-2 border-b border-slate-200 pb-1">
+                              <span className="text-sm font-medium text-slate-900">{l.target}</span>
+                              <span className="text-xs text-slate-600">{plural(l.accounts.length, "account")}</span>
+                            </div>
+                            <table className="mt-1 w-full text-sm">
+                              <tbody>
+                                {[...l.accounts].sort(byAccount).map((a) => (
+                                  <tr key={a.account}>
+                                    <td className="w-20 py-0.5 pr-3 align-top font-mono text-xs leading-5 text-slate-600 tabular-nums">{a.account}</td>
+                                    <td className="py-0.5 text-slate-800">{a.name}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <dl className="divide-y divide-slate-100 px-3 text-sm">
-              {n.lines.map((l) => (
-                <div key={l.target} className="py-1.5">
-                  <dt className="font-medium text-slate-900">{l.target}</dt>
-                  <dd className="text-slate-700">{l.accounts.map((a) => `${a.account} ${a.name}`.trim()).join(" · ")}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      </details>
     </section>
   );
 }

@@ -1,6 +1,7 @@
 // The engine: one pure function from an engagement's files, settings, opening balances and confirmed
 // preparation to a run result. It never touches storage, a database, the filesystem or a model.
 import { accountSets, balanceOf, closeYear, tbBalances } from "./accounts";
+import { analyse } from "./analysis";
 import { analyseCashFlows } from "./cashFlows";
 import { CASH, DEEP_LINE_ITEMS, lineByName, lineFigure, RETAINED_EARNINGS, SCF, STATEMENT_LINES, type RebuildContext } from "./catalogue";
 import { Findings } from "./findings";
@@ -208,6 +209,11 @@ export async function examineEngagement(input: EngagementInput): Promise<RunResu
   });
 
   // -------------------------------------------------------------------------
+  // The change analysis and key ratios (an initial analytical review; never a difference)
+  // -------------------------------------------------------------------------
+  const analysis = analyse({ settings, prior: prior!, tb, journals: data.journals, sets, names, ctx, fluctuations, rollforwards: cycle.rollforwards });
+
+  // -------------------------------------------------------------------------
   // What a completed engagement publishes as next year's prior
   // -------------------------------------------------------------------------
   const notes = [...cycle.notes];
@@ -222,7 +228,7 @@ export async function examineEngagement(input: EngagementInput): Promise<RunResu
   let closingBalances: PriorYear | null = null;
   if (!stopped) {
     const balances = closeYear(tb, sets, names);
-    if (balances) closingBalances = { yearEnd: settings.yearEnd, balances, trialBalance: { ...tb }, statements: comparison.rebuilt };
+    if (balances) closingBalances = { yearEnd: settings.yearEnd, balances, trialBalance: { ...tb }, statements: comparison.rebuilt, monthly: analysis.monthly };
     else notes.push(`No account is mapped to ${RETAINED_EARNINGS}, so the closing balances cannot be closed for next year.`);
   }
   if (statements.unrecognisedCaptions.length) {
@@ -235,6 +241,8 @@ export async function examineEngagement(input: EngagementInput): Promise<RunResu
     differences: findings.differences,
     judgementFlags: findings.ranked(settings),
     fluctuations,
+    changeAnalysis: analysis.changeAnalysis,
+    ratios: analysis.ratios,
     rollforwards: cycle.rollforwards,
     leadSchedules,
     shallowChecks,

@@ -186,6 +186,19 @@ class Books {
   }
 }
 
+/**
+ * A year's net postings by statement line and calendar month (debit positive), as a completed
+ * engagement publishes them for next year's change analysis.
+ */
+function monthlyOf(b: Books): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const e of b.entries) {
+    for (const l of e.lines) (out[ACCOUNTS[l.account][1]] ??= Array.from({ length: 12 }, () => 0))[Number(e.date.slice(5, 7)) - 1] += l.amount;
+  }
+  for (const k of Object.keys(out)) out[k] = out[k].map(round2);
+  return out;
+}
+
 /** Closes a pre-closing TB: profit or loss and dividends into retained earnings. */
 function closeBooks(tb: Tb): Tb {
   const out: Tb = {};
@@ -364,13 +377,24 @@ function operations(b: Books, plan: Plan, f: Financing, plants: { lateAccrual?: 
   b.je(ye, `Deferred tax ${y}`, [{ account: "8100", amount: plan.deferredTax }, { account: "2600", amount: -plan.deferredTax }]);
 }
 
-/** FY2024 and FY2025 sales, summarised by month, ending at a given trade receivables position. */
-function summarySales(b: Books, rand: () => number, scale: number, target: { gross: number; allowance: number; writeOff: number }) {
+/**
+ * FY2024 and FY2025 sales, summarised by month, ending at a given trade receivables position.
+ * `seasonal` moves credit sales from one month to another (multiples of 10, so the services share
+ * and the receipts move by exact amounts): the year's totals and closing position are unchanged.
+ */
+function summarySales(
+  b: Books,
+  rand: () => number,
+  scale: number,
+  target: { gross: number; allowance: number; writeOff: number },
+  seasonal?: { from: number; to: number; amount: number },
+) {
   const y = b.year;
   const sales: number[] = [];
   for (let m = 1; m <= 12; m++) {
     const tag = `${mm(m)}/${y}`;
-    const credit = Math.round((22000 + rand() * 5000) * scale / 10) * 10;
+    const shift = !seasonal ? 0 : m === seasonal.to ? seasonal.amount : m === seasonal.from ? -seasonal.amount : 0;
+    const credit = Math.round((22000 + rand() * 5000) * scale / 10) * 10 + shift;
     const services = Math.round(credit * 0.3);
     sales.push(credit);
     b.je(`${y}-${mm(m)}-27`, `Credit sales ${tag}`, [{ account: "1100", amount: credit }, { account: "4000", amount: -(credit - services) }, { account: "4100", amount: -services }]);
@@ -434,7 +458,7 @@ function closing2023(): { tb: Tb; financing: Financing } {
 
 const purchasesOf = (rand: () => number, low: number, scale: number) => Array.from({ length: 12 }, () => Math.round((low + rand() * 4500) * scale / 10) * 10);
 
-function priorYears() {
+function priorYears(variant: FixtureVariant) {
   const start = closing2023();
   const f = start.financing;
   const fy2024 = new Books(2024, start.tb);
@@ -444,7 +468,9 @@ function priorYears() {
 
   const fy2025 = new Books(2025, closeBooks(fy2024.tb));
   const r25 = rng(2025);
-  summarySales(fy2025, r25, 1.02, { gross: 26000, allowance: 1500, writeOff: 1000 });
+  // Bayside billed some of its December 2025 orders in November 2025 (a pre-Christmas promotion), so
+  // its December 2025 sales were flat; the change analysis sets December 2026 against it.
+  summarySales(fy2025, r25, 1.02, { gross: 26000, allowance: 1500, writeOff: 1000 }, variant === "messy" ? { from: 12, to: 11, amount: 4000 } : undefined);
   operations(fy2025, plan(2025, purchasesOf(r25, 12000, 1)), f);
   return { fy2024, fy2025, financing: f };
 }
@@ -520,7 +546,7 @@ type Invoice = {
 
 function build(variant: FixtureVariant) {
   const messy = variant === "messy";
-  const { fy2024, fy2025, financing } = priorYears();
+  const { fy2024, fy2025, financing } = priorYears(variant);
   const opening = closeBooks(fy2025.tb);
   const b = new Books(2026, opening);
   const rand = rng(20261231);
@@ -1051,6 +1077,8 @@ export async function buildFixture(variant: FixtureVariant, options: FixtureOpti
     balances: Object.fromEntries(Object.entries(d.opening).filter(([, v]) => v !== 0)),
     trialBalance: Object.fromEntries(listed(pyTb).map((a) => [a, pyTb[a] ?? 0])),
     statements: audited,
+    // FY2025's postings by line and month (its summarised books), for the change analysis.
+    monthly: monthlyOf(fy2025),
   };
 
   return {

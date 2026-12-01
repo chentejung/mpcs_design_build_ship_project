@@ -160,7 +160,8 @@ describe("buildPriorFromFiles", () => {
     const built = await buildPriorFromFiles({ ...f.priorFiles, yearEnd: "2025-12-31", accountMap: f.accountMap });
 
     expect(built.problems).toEqual([]);
-    expect(built.prior).toEqual(f.prior);
+    // Uploaded files carry no monthly postings; a completed engagement publishes them.
+    expect(built.prior).toEqual({ ...f.prior, monthly: undefined });
   });
 
   it("lets a first-year engagement run on it", async () => {

@@ -16,7 +16,7 @@ export default async function Results({ params, searchParams }: PageProps<"/enga
   if (!v)
     return (
       <>
-        <Empty>No run yet. Results appear here after the first run.</Empty>
+        <Empty>No run yet.</Empty>
         <StepNav id={id} slug="results" />
       </>
     );
@@ -57,7 +57,7 @@ export default async function Results({ params, searchParams }: PageProps<"/enga
         </Card>
       )}
 
-      <Card title="Summary by cycle" description="Differences stop the run; judgement flags and fluctuations need a disposition but never stop it.">
+      <Card title="Summary by cycle">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-slate-600">
@@ -105,10 +105,7 @@ export default async function Results({ params, searchParams }: PageProps<"/enga
       </Card>
 
       <section className="space-y-3">
-        <SectionHeading
-          title="Chosen cycles"
-          description={v.cyclesChosen ? "The cycles the auditor chose for this run. Open a cycle for its checks, flags and dispositions." : "This run was recorded before cycles were chosen, so every cycle was examined. Open a cycle for its checks, flags and dispositions."}
-        />
+        <SectionHeading title="Chosen cycles" />
         <div className="grid gap-4 md:grid-cols-2">
           {chosen.map((c) => {
             const open = unexplained([...c.differences, ...c.judgementFlags, ...c.fluctuationsToExplain]);
@@ -148,8 +145,7 @@ export default async function Results({ params, searchParams }: PageProps<"/enga
         </div>
         {notChosen.length > 0 && (
           <Card tone="muted" title="Not chosen for this run">
-            <p className="text-sm text-slate-800">These cycles got the trial balance check only; any difference still stops the run and is listed in its cycle.</p>
-            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               {notChosen.map((c) => (
                 <li key={c.cycle.slug}>
                   <Link className={linkClass} href={`/engagements/${id}/results/${c.cycle.slug}${v.query}`}>
@@ -163,10 +159,10 @@ export default async function Results({ params, searchParams }: PageProps<"/enga
         )}
       </section>
 
-      <ChangeAnalysisView analyses={result.changeAnalysis} ratios={result.ratios} settings={result.settings} />
+      <ChangeAnalysisView analyses={result.changeAnalysis} ratios={result.ratios} />
 
       <section className="space-y-3">
-        <SectionHeading title="Financial statements" description="The four primary statements built from the examined figures, with the notes showing which accounts are classified under each note line." />
+        <SectionHeading title="Financial statements" />
         {result.financialStatements ? (
           <>
             <FinancialStatementsView fs={result.financialStatements} clientName={v.clientName} unit={unit} currency={v.currency} />

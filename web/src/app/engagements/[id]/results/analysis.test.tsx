@@ -151,7 +151,7 @@ describe("ChangeAnalysisView", () => {
   ];
 
   it("lists the lines needing explanation first, with their drivers and where to look deeper", () => {
-    const html = renderToStaticMarkup(<ChangeAnalysisView analyses={analyses} ratios={ratios} settings={{ fluctuationPercent: 10, fluctuationAmount: 10000 }} />);
+    const html = renderToStaticMarkup(<ChangeAnalysisView analyses={analyses} ratios={ratios} />);
     expect(html).toContain("Initial analytical review");
     expect(html.indexOf("Trade receivables")).toBeLessThan(html.indexOf("Administrative expenses"));
     expect(html).toContain("Needs explanation");
@@ -160,7 +160,6 @@ describe("ChangeAnalysisView", () => {
     expect(html).toContain("Look deeper");
     expect(html).toContain("Test cutoff on December invoices.");
     expect(html).toContain("(18,000)");
-    expect(html).toContain("10%");
     expect(html).toContain("Receivable days");
     expect(html).toContain("45 days");
     expect(html).toContain("31.3%");

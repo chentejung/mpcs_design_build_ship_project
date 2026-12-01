@@ -53,11 +53,11 @@ export default async function CycleResults({ params, searchParams }: PageProps<"
       <StopRuleNotice result={result} />
       {!wasChosen && (
         <Notice kind="warn">
-          The {cycle.name.toLowerCase()} wasn&apos;t one of the cycles chosen for run #{v.chosen.number}, so it got the trial balance check only. Its accounts are still mapped and its lines still appear on the statements and in the initial analytical review.
+          The {cycle.name.toLowerCase()} wasn&apos;t one of the cycles chosen for run #{v.chosen.number}, so it got the trial balance check only.
         </Notice>
       )}
 
-      <Card title="Line items" description={cycle.deep ? "Rebuilt from the journals by the cycle's checks, cross-checked against each other, the schedules and the trial balance." : "Last year's audited closing plus the year's journal lines must equal the trial balance; changes against last year are compared with the fluctuation thresholds."}>
+      <Card title="Line items">
         <ul className="flex flex-wrap gap-2 text-sm">
           {c.coverage.map((e) => (
             <li key={`${e.statement}|${e.lineItem}`}>
@@ -81,7 +81,7 @@ export default async function CycleResults({ params, searchParams }: PageProps<"
         <FluctuationTable fluctuations={c.fluctuations} v={v} settings={result.settings} />
       </Card>
 
-      <ChangeAnalysisView analyses={result.changeAnalysis} ratios={result.ratios} settings={result.settings} cycleName={cycle.name} />
+      <ChangeAnalysisView analyses={result.changeAnalysis} ratios={result.ratios} cycleName={cycle.name} />
 
       {cycle.deep && wasChosen ? (
         <>

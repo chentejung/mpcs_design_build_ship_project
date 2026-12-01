@@ -24,7 +24,7 @@ export default async function EngagementFiles({ params }: PageProps<"/engagement
 
   return (
     <div className="space-y-6">
-      <Card title="Engagement files" description="The files every cycle shares: the trial balance, the full-year journal export and the client-prepared statements, plus last year's audited files while there is no completed prior engagement. You choose the cycles to examine, and upload their own files, in the next steps.">
+      <Card title="Engagement files">
         {missing.length === 0 ? (
           <p className="text-sm text-emerald-900">
             <span aria-hidden="true">✓ </span>Every engagement file is uploaded.
@@ -37,7 +37,6 @@ export default async function EngagementFiles({ params }: PageProps<"/engagement
             {missing.map((s) => s.template.label).join(", ")}.
           </p>
         )}
-        <p className="mt-2 text-sm text-slate-700">Until a run uses a file, uploading again replaces it; once a run has used it, a new upload becomes the next version and the run keeps the one it used.</p>
       </Card>
 
       <Card title="Opening balances">
@@ -60,7 +59,7 @@ export default async function EngagementFiles({ params }: PageProps<"/engagement
       </section>
 
       <section className="space-y-3">
-        <SectionHeading title="Additional resources (optional)" description="Reference files for the team, such as board minutes, contracts or correspondence. A run never reads them, they never block a step, and every upload is kept." />
+        <SectionHeading title="Additional resources (optional)" />
         <Card>
           {referenceFiles.length === 0 ? (
             <Empty>No additional resources yet.</Empty>

@@ -60,10 +60,7 @@ export default async function History({ params }: PageProps<"/engagements/[id]/h
         )}
       </Card>
 
-      <Card
-        title="File versions"
-        description="Files are versioned between runs only: until a run uses a file, a new upload replaces it; once a run has used it, the next upload becomes a new version and the run keeps the one it used."
-      >
+      <Card title="File versions">
         {slots.length === 0 ? (
           <Empty>No files uploaded yet.</Empty>
         ) : (

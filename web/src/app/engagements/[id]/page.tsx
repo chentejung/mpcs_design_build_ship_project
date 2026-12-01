@@ -34,14 +34,12 @@ export default async function Setup({ params }: PageProps<"/engagements/[id]">) 
             <dd className="text-slate-800">{STATEMENTS_TEMPLATE_INFO.basis}</dd>
           </div>
         </dl>
-        <p className="mt-3 text-sm text-slate-700">Read-only: the firm&apos;s methodology team configures the template the client-prepared statements are compared against.</p>
       </Card>
       <Card title="Engagement team">
         <TeamPanel engagement={engagement} people={people ?? []} editable={editable} />
       </Card>
       {editable && (
         <Card title="Complete the engagement">
-          <p className="mb-3 text-sm text-slate-700">When the audit is finished: the engagement becomes read-only and the latest run&apos;s closing balances become next year&apos;s opening balances. The latest run must have passed the stop rule.</p>
           <CompleteButton id={id} />
         </Card>
       )}

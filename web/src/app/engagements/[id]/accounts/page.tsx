@@ -29,10 +29,7 @@ export default async function Accounts({ params }: PageProps<"/engagements/[id]/
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Account mapping"
-        description="Every account on the current trial balance maps to the note line it is presented in, grouped under its face caption as the statements present it; the revenue-cycle lines are examined in depth. Last year's confirmed mapping is applied automatically, so usually only new accounts need you, but you still check and confirm the whole mapping."
-      >
+      <Card title="Account mapping">
         <StepStatusNotice status={step.status} confirmation={step.confirmation} what="the account mapping" names={people} />
         <p className="mt-3 text-sm text-slate-700">
           {step.rows.length} account{step.rows.length === 1 ? "" : "s"} on the trial balance{unmapped ? ` · ${unmapped} still to map` : " · all mapped"}.

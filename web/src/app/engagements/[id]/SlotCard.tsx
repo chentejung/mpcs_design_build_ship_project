@@ -10,13 +10,6 @@ export function usedByText(runs: number[]): string {
   return `used by runs ${refs.slice(0, -1).join(", ")} and ${refs[refs.length - 1]}`;
 }
 
-/** What the next upload into a slot does, in the auditor's words. */
-export function nextUploadText(version: number, usedBy: number[]): string {
-  return usedBy.length
-    ? `A new upload becomes version ${version + 1}; version ${version} stays with the run that used it.`
-    : `No run has used version ${version} yet, so a new upload replaces it.`;
-}
-
 /** One upload slot: what it takes, its current file and version, its checks and the upload form. */
 export function SlotCard({ s, engagementId, canPrepare, uploadedBy, usedBy }: { s: SlotState; engagementId: string; canPrepare: boolean; uploadedBy?: string; usedBy: number[] }) {
   const t = s.template;
@@ -41,8 +34,8 @@ export function SlotCard({ s, engagementId, canPrepare, uploadedBy, usedBy }: { 
       }
     >
       <p className="text-sm text-slate-700">
-        {t.description}. Format: {formatText(t)}
-        {t.multiple ? " (one file, or one per month)" : ""}.{t.firstYearOnly ? " Required this year because there is no completed prior engagement." : ""}
+        Format: {formatText(t)}
+        {t.multiple ? " (one file, or one per month)" : ""}.
       </p>
       {v && (
         <div className="mt-3 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
@@ -66,7 +59,6 @@ export function SlotCard({ s, engagementId, canPrepare, uploadedBy, usedBy }: { 
       {canPrepare && (
         <div className="mt-3">
           <UploadForm engagementId={engagementId} slot={t.id} label={t.label} multiple={!!t.multiple} accept={acceptAttribute(t)} format={t.format} />
-          {v && <p className="mt-1 text-xs text-slate-600">{nextUploadText(v.version, usedBy)}</p>}
         </div>
       )}
     </Card>

@@ -35,17 +35,13 @@ export function SettingsForm({ engagement, editable }: { engagement: Engagement;
         step="0.01"
         defaultValue={e.clearly_trivial}
         disabled={!editable}
-        hint="Ranks flags that need judgement; never lets a difference pass."
         required
       />
       <LabeledInput label="Fluctuation threshold (%)" name="fluctuation_percent" type="number" step="0.01" defaultValue={e.fluctuation_percent} disabled={!editable} required />
       <LabeledInput label="Fluctuation threshold (amount)" name="fluctuation_amount" type="number" step="0.01" defaultValue={e.fluctuation_amount} disabled={!editable} required />
       <label className="col-span-full flex items-start gap-2.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm">
         <input type="checkbox" name="is_group" defaultChecked={e.is_group} disabled={!editable} className="mt-0.5 h-4 w-4 accent-navy-800" />
-        <span>
-          <span className="font-medium">Group (consolidated financial statements)</span>
-          <span className="block text-slate-700">The client is a parent reporting for its group from a consolidated trial balance: the statements are titled &quot;Consolidated statement of …&quot;.</span>
-        </span>
+        <span className="font-medium">Group (consolidated financial statements)</span>
       </label>
       {editable && (
         <div className="col-span-full flex items-center gap-3">

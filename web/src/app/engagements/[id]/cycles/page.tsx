@@ -26,10 +26,7 @@ export default async function Cycles({ params }: PageProps<"/engagements/[id]/cy
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Cycles to examine"
-        description="Tick the cycles to examine this year. Each chosen cycle's own files are asked for next, and its results are shown in depth. Every account is still mapped and every line still appears on the statements and in the initial analytical review; a cycle you don't choose gets the trial balance check only, and the results say it wasn't chosen."
-      >
+      <Card title="Cycles to examine">
         {choice ? (
           <p className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
             <span aria-hidden="true">✓ </span>

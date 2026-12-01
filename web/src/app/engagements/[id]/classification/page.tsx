@@ -23,7 +23,7 @@ export default async function Classification({ params }: PageProps<"/engagements
       <div className="space-y-4">
         <Card tone="muted" title="Classification isn't needed">
           <p className="text-sm text-slate-800">
-            Classification sorts the trade receivables journal lines for the revenue cycle&apos;s in-depth checks. The revenue cycle isn&apos;t one of the chosen cycles, so there is nothing to classify.{" "}
+            The revenue cycle isn&apos;t one of the chosen cycles, so there is nothing to classify.{" "}
             <Link className={linkClass} href={`/engagements/${id}/cycles`}>
               Change the cycles
             </Link>
@@ -44,14 +44,7 @@ export default async function Classification({ params }: PageProps<"/engagements
 
   return (
     <div className="space-y-4">
-      <Card
-        title="Classification"
-        description={
-          <>
-            Journal lines on the trade receivables accounts are classified by the other side of their entry. These are the lines the rules can&apos;t place: confirm a category for each, or defer it. A deferred line stays &quot;Unclassified&quot; and the results say so.
-          </>
-        }
-      >
+      <Card title="Classification">
         <StepStatusNotice status={step.status} confirmation={step.confirmation} what="the classification" names={people} />
         {step.problems.length > 0 && (
           <ul className="mt-3 list-inside list-disc text-sm text-amber-900">
@@ -64,7 +57,7 @@ export default async function Classification({ params }: PageProps<"/engagements
       <Card>
         {step.rows.length === 0 ? (
           <div className="space-y-3">
-            <Empty>Every journal line was placed by the rules; there is nothing to classify by hand. Confirm to record that you checked.</Empty>
+            <Empty>Every journal line was placed by the rules; there is nothing to classify by hand.</Empty>
             {canPrepare && <ConfirmStepButton engagementId={id} step="classification" confirmed={step.status === "done"} disabled={!step.resolved} label="Confirm classification" />}
           </div>
         ) : (

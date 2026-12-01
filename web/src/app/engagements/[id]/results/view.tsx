@@ -3,6 +3,7 @@ import Link from "next/link";
 import { cache } from "react";
 import { Badge, buttonClass, Card, Empty, linkClass, money, Notice, when } from "@/app/components/ui";
 import { RANK_LABELS, sourceText } from "@/lib/export/workpapers";
+import { examinedCycles } from "@/lib/platform/cycles";
 import type { ClassifiedLine, Difference, Fluctuation, JudgementFlag, LeadSchedule, Problem, ProvisionMatrixReperformance, Rollforward, RunRefused, RunResult, ShallowCheck, StatementDifference } from "@/lib/engine";
 import { loadEngagement, loadRuns, type RunRow } from "../context";
 import { DispositionForm } from "../PrepForms";
@@ -37,6 +38,12 @@ export type RunView = {
   canDispose: boolean;
   /** "?run=N" when a run other than the latest is shown, for links between results pages. */
   query: string;
+  /** The cycles the run examined as chosen (every cycle for runs recorded before cycles were chosen). */
+  chosenCycles: Set<string>;
+  /** Whether the auditor chose the cycles for this run (older runs examined every cycle). */
+  cyclesChosen: boolean;
+  clientName: string;
+  currency: string;
 };
 
 export const loadRunView = cache(async (id: string, runParam: string | undefined): Promise<RunView | null> => {
@@ -46,7 +53,7 @@ export const loadRunView = cache(async (id: string, runParam: string | undefined
   const chosen = runs.find((r) => String(r.number) === String(runParam)) ?? runs[0];
   const previous = runs.find((r) => r.number < chosen.number && r.outcome !== "refused");
   const [{ data: run }, { data: prevRun }, { data: dispositions }] = await Promise.all([
-    supabase.from("runs").select("id, number, result, settings").eq("id", chosen.id).single(),
+    supabase.from("runs").select("id, number, result, settings, cycles:preparation->cycles").eq("id", chosen.id).single(),
     previous ? supabase.from("runs").select("result").eq("id", previous.id).single() : Promise.resolve({ data: null }),
     supabase.from("dispositions").select("flag_key, outcome, note, source, created_at, run_id, author").eq("engagement_id", id).order("created_at"),
   ]);
@@ -64,6 +71,10 @@ export const loadRunView = cache(async (id: string, runParam: string | undefined
     prevKeys: keysOf((prevRun?.result as RunResult | RunRefused) ?? null),
     canDispose: canPrepare && chosen.id === runs[0].id,
     query: chosen.id === runs[0].id ? "" : `?run=${chosen.number}`,
+    chosenCycles: examinedCycles(run!.cycles as string[] | null),
+    cyclesChosen: Array.isArray(run!.cycles) && run!.cycles.length > 0,
+    clientName: engagement.client.name,
+    currency: engagement.currency,
   };
 });
 
@@ -382,7 +393,7 @@ export function Classifications({ lines }: { lines: ClassifiedLine[] }) {
       </table>
       {byHand.length > 0 && (
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer font-medium text-blue-800">The {byHand.length} line(s) not placed by the rules</summary>
+          <summary className="cursor-pointer font-medium text-navy-700">The {byHand.length} line(s) not placed by the rules</summary>
           <ul className="mt-2 divide-y divide-slate-200">
             {byHand.map((l) => (
               <li key={l.id} className="py-1">

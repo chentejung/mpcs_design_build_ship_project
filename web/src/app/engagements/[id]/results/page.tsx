@@ -3,6 +3,7 @@ import { Badge, Card, Empty, linkClass, secondaryButtonClass, SectionHeading } f
 import { depthLabel, groupByCycle } from "@/lib/platform/cycles";
 import { StepNav } from "../StepNav";
 import { FlagItem, FlagList, loadRunView, RefusedRun, RunHeader, StatementTable, StopRuleNotice } from "./view";
+import { ChangeAnalysisView, DisclosureNotes, FinancialStatementsView, NotInThisRun } from "./analysis";
 
 /** Per-user data read at request time: navigating here may wait for it. */
 export const instant = false;
@@ -36,6 +37,10 @@ export default async function Results({ params, searchParams }: PageProps<"/enga
   const resolved = [...v.prevKeys].filter((k) => !currentKeys.has(k));
   const unexplained = (fs: { key: string }[]) => fs.filter((f) => !v.dispositions.has(f.key)).length;
   const wideCount = engagementWide.differences.length + engagementWide.judgementFlags.length;
+  const chosen = cycles.filter((c) => v.chosenCycles.has(c.cycle.name));
+  const notChosen = cycles.filter((c) => !v.chosenCycles.has(c.cycle.name));
+  const examination = (c: (typeof cycles)[number]) => (v.chosenCycles.has(c.cycle.name) ? depthLabel(c.cycle) : "Not chosen: trial balance check only");
+  const unit = result.settings.presentationUnit;
 
   return (
     <div className="space-y-6">
@@ -72,7 +77,7 @@ export default async function Results({ params, searchParams }: PageProps<"/enga
                       {c.cycle.name}
                     </Link>
                   </td>
-                  <td className="text-slate-700">{depthLabel(c.cycle)}</td>
+                  <td className="text-slate-700">{examination(c)}</td>
                   <td className={`text-right ${c.differences.length ? "font-semibold text-red-900" : ""}`}>{c.differences.length}</td>
                   <td className="text-right">{c.judgementFlags.length}</td>
                   <td className="text-right">{c.fluctuationsToExplain.length}</td>
@@ -100,9 +105,12 @@ export default async function Results({ params, searchParams }: PageProps<"/enga
       </Card>
 
       <section className="space-y-3">
-        <SectionHeading title="Cycles" description="Open a cycle for its checks, flags and dispositions." />
+        <SectionHeading
+          title="Chosen cycles"
+          description={v.cyclesChosen ? "The cycles the auditor chose for this run. Open a cycle for its checks, flags and dispositions." : "This run was recorded before cycles were chosen, so every cycle was examined. Open a cycle for its checks, flags and dispositions."}
+        />
         <div className="grid gap-4 md:grid-cols-2">
-          {cycles.map((c) => {
+          {chosen.map((c) => {
             const open = unexplained([...c.differences, ...c.judgementFlags, ...c.fluctuationsToExplain]);
             return (
               <Card
@@ -138,6 +146,37 @@ export default async function Results({ params, searchParams }: PageProps<"/enga
             );
           })}
         </div>
+        {notChosen.length > 0 && (
+          <Card tone="muted" title="Not chosen for this run">
+            <p className="text-sm text-slate-800">These cycles got the trial balance check only; any difference still stops the run and is listed in its cycle.</p>
+            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              {notChosen.map((c) => (
+                <li key={c.cycle.slug}>
+                  <Link className={linkClass} href={`/engagements/${id}/results/${c.cycle.slug}${v.query}`}>
+                    {c.cycle.name}
+                  </Link>
+                  {c.differences.length > 0 && <span className="ml-1 font-semibold text-red-900">({c.differences.length} to fix)</span>}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+      </section>
+
+      <ChangeAnalysisView analyses={result.changeAnalysis} ratios={result.ratios} settings={result.settings} />
+
+      <section className="space-y-3">
+        <SectionHeading title="Financial statements" description="The four primary statements built from the examined figures, with the notes showing which accounts are classified under each note line." />
+        {result.financialStatements ? (
+          <>
+            <FinancialStatementsView fs={result.financialStatements} clientName={v.clientName} unit={unit} currency={v.currency} />
+            <DisclosureNotes notes={result.financialStatements.notes} unit={unit} currency={v.currency} />
+          </>
+        ) : (
+          <Card>
+            <NotInThisRun what="the presented statements" />
+          </Card>
+        )}
       </section>
 
       {wideCount > 0 && (
